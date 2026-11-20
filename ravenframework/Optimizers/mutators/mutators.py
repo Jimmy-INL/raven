@@ -29,7 +29,8 @@ from ...utils import randomUtils, gaUtils
 
 def swapMutator(offspring, distDict, **kwargs):
   """
-    This method performs the swap mutator. For each child, two genes are sampled and switched
+    This method performs the swap mutator. For each mutated child, two genes are sampled and switched
+    (a new pair for each child, unless locs fixes them)
     E.g.:
     child=[a,b,c,d,e] --> b and d are selected --> child = [a,d,c,b,e]
     @ In, offspring, xr.DataArray, children resulting from the crossover process
@@ -39,8 +40,6 @@ def swapMutator(offspring, distDict, **kwargs):
           variables, list, variables names.
     @ Out, children, xr.DataArray, the mutated chromosome, i.e., the child.
   """
-  loc1, loc2 = locationsGenerator(offspring, kwargs['locs'])
-
   # initializing children
   children = xr.DataArray(np.zeros((np.shape(offspring))),
                           dims=['chromosome','Gene'],
@@ -50,6 +49,8 @@ def swapMutator(offspring, distDict, **kwargs):
     children[i] = offspring[i]
     ## TODO What happens if loc1 or 2 is out of range?! should we raise an error?
     if randomUtils.random(dim=1,samples=1)<=kwargs['mutationProb']:
+      # sample the two genes for this child (fixed if locs is given)
+      loc1, loc2 = locationsGenerator(offspring, kwargs['locs'])
       # convert loc1 and loc2 in terms on cdf values
       cdf1 = distDict[offspring.coords['Gene'].values[loc1]].cdf(float(offspring[i,loc1].values))
       cdf2 = distDict[offspring.coords['Gene'].values[loc2]].cdf(float(offspring[i,loc2].values))
@@ -60,8 +61,8 @@ def swapMutator(offspring, distDict, **kwargs):
 # @profile
 def scrambleMutator(offspring, distDict, **kwargs):
   """
-    This method performs the scramble mutator. For each child, a subset of genes is chosen
-    and their values are shuffled randomly.
+    This method performs the scramble mutator. For each mutated child, a segment of genes is chosen
+    (a new segment for each child, unless locs fixes it) and their values are shuffled randomly.
     @ In, offspring, xr.DataArray, offspring after crossover
     @ In, distDict, dict, dictionary containing distribution associated with each gene
     @ In, kwargs, dict, dictionary of parameters for this mutation method:
@@ -71,8 +72,6 @@ def scrambleMutator(offspring, distDict, **kwargs):
           variables, list, variables names.
     @ Out, child, np.array, the mutated chromosome, i.e., the child.
   """
-  locs = locationsGenerator(offspring, kwargs['locs'])
-
   # initializing children
   children = xr.DataArray(np.zeros((np.shape(offspring))),
                           dims=['chromosome','Gene'],
@@ -85,6 +84,8 @@ def scrambleMutator(offspring, distDict, **kwargs):
 
   for i in range(np.shape(offspring)[0]):
     if randomUtils.random(dim=1, samples=1) < kwargs['mutationProb']:
+      # sample the segment for this child (fixed if locs is given)
+      locs = locationsGenerator(offspring, kwargs['locs'])
       children[i, locs[0]:locs[-1]+1] = randomUtils.randomPermutation(list(children.data[i, locs[0]:locs[-1]+1]), None)
 
   for i in range(np.shape(offspring)[0]):
@@ -149,7 +150,8 @@ def randomMutator(offspring, distDict, **kwargs):
 def inversionMutator(offspring, distDict, **kwargs):
   """
     This method is designed mirror a sequence of genes in each chromosome with probability = mutationProb.
-    The sequence of genes to be mirrored is completely random.
+    The sequence of genes to be mirrored is completely random, and sampled anew for each mutated child
+    unless locs fixes it.
     E.g. given chromosome C = [0,1,2,3,4,5,6,7,8,9] and sampled locL=2 locU=6;
          New chromosome  C' = [0,1,6,5,4,3,2,7,8,9]
     @ In, offspring, xr.DataArray, children resulting from the crossover process
@@ -158,12 +160,11 @@ def inversionMutator(offspring, distDict, **kwargs):
           mutationProb, float, probability that governs the mutation process, i.e., if prob < random number, then the mutation will occur
     @ Out, offspring, xr.DataArray, children resulting from the crossover process
   """
-  # sample gene locations: i.e., determine locL and locU
-  locL, locU = locationsGenerator(offspring, kwargs['locs'])
-
   for child in offspring:
     # the mutation is performed for each child independently
     if randomUtils.random(dim=1,samples=1)<kwargs['mutationProb']:
+      # sample this child's segment, i.e. determine locL and locU (fixed if locs is given)
+      locL, locU = locationsGenerator(offspring, kwargs['locs'])
       # select sequence to be mirrored and mirror it
       seq = np.arange(locL,locU+1)
       cdfValues = []
@@ -183,7 +184,7 @@ def inversionMutator(offspring, distDict, **kwargs):
 def locationsGenerator(offspring,locs):
   """
   Methods designed to process the locations for the mutators. These locations can be either user specified or
-  randomly generated.
+  randomly generated. The mutators call this once per mutated child, so random locations differ between children.
   @ In, offspring, xr.DataArray, children resulting from the crossover process
   @ In, locs, list, the two locations of the genes to be swapped
   @ Out, loc1, loc2, int, the two ordered processed locations required by the mutators

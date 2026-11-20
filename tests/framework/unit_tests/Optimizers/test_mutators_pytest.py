@@ -196,6 +196,90 @@ def test_locations_generator_orders_random_choices(simple_offsprings, monkeypatc
   assert (loc1, loc2) == (0, 2)
 
 
+
+# Regression tests: with no <locs>, swap, scramble and inversion must sample new gene locations for each
+# mutated child. They used to sample once per call, so every child mutated in a generation got the same
+# locations, which cut mutation diversity.
+def _identicalChildren(nChildren=40, nGenes=10):
+  """
+    nChildren copies of the permutation 1..nGenes, with identity distributions.
+    @ In, nChildren, int, number of children
+    @ In, nGenes, int, chromosome length
+    @ Out, offsprings, xr.DataArray, the children
+    @ Out, dist, dict, gene -> IdentityDistribution
+  """
+  data = np.tile(np.arange(1, nGenes + 1, dtype=float), (nChildren, 1))
+  genes = ['x%d' % i for i in range(1, nGenes + 1)]
+  offsprings = xr.DataArray(data, dims=['chromosome', 'Gene'],
+                            coords={'chromosome': np.arange(nChildren), 'Gene': genes})
+  return offsprings, {gene: IdentityDistribution() for gene in genes}
+
+
+@pytest.mark.parametrize('mutatorName', ['swapMutator', 'inversionMutator'])
+def test_mutator_samples_new_locations_for_each_child(mutatorName):
+  randomUtils.randomSeed(1234)
+  offsprings, dist = _identicalChildren()
+  mutator = getattr(mutators, mutatorName)
+  mutated = mutator(offsprings.copy(deep=True), dist, locs=None, mutationProb=1.0, variables=list(dist.keys()))
+  changedPositions = {tuple(np.flatnonzero(row != offsprings.values[0])) for row in mutated.values}
+  # 40 identical children mutated with 10 genes: one shared location pair gives a single pattern
+  assert len(changedPositions) > 1, 'every child was mutated at the same locations'
+  for row in mutated.values:
+    assert sorted(row.tolist()) == list(range(1, 11)), 'mutation broke the permutation'
+
+
+def test_scramble_mutator_samples_a_new_segment_for_each_child(monkeypatch):
+  randomUtils.randomSeed(1234)
+  offsprings, dist = _identicalChildren()
+  segments = []
+  original = mutators.locationsGenerator
+  def recording(offspring, locs):
+    """
+      Record each sampled segment.
+      @ In, offspring, xr.DataArray, children
+      @ In, locs, list or None, fixed locations
+      @ Out, loc1, loc2, int, the segment
+    """
+    loc1, loc2 = original(offspring, locs)
+    segments.append((int(loc1), int(loc2)))
+    return loc1, loc2
+  monkeypatch.setattr(mutators, 'locationsGenerator', recording)
+  mutators.scrambleMutator(offsprings.copy(deep=True), dist, locs=None, mutationProb=1.0, variables=list(dist.keys()))
+  assert len(segments) == len(offsprings), 'expected one segment per mutated child'
+  assert len(set(segments)) > 1, 'every child was scrambled over the same segment'
+
+
+@pytest.mark.parametrize('mutatorName', ['swapMutator', 'scrambleMutator', 'inversionMutator'])
+def test_mutator_samples_locations_only_for_mutated_children(mutatorName, monkeypatch):
+  offsprings, dist = _identicalChildren(nChildren=6)
+  calls = []
+  original = mutators.locationsGenerator
+  def counting(offspring, locs):
+    """
+      Count calls.
+      @ In, offspring, xr.DataArray, children
+      @ In, locs, list or None, fixed locations
+      @ Out, loc1, loc2, int, the locations
+    """
+    calls.append(1)
+    return original(offspring, locs)
+  monkeypatch.setattr(mutators, 'locationsGenerator', counting)
+  mutator = getattr(mutators, mutatorName)
+  mutated = mutator(offsprings.copy(deep=True), dist, locs=None, mutationProb=0.0, variables=list(dist.keys()))
+  assert not calls, 'locations were sampled for children that do not mutate'
+  np.testing.assert_allclose(mutated.values, offsprings.values)
+
+
+@pytest.mark.parametrize('mutatorName', ['swapMutator', 'scrambleMutator', 'inversionMutator'])
+def test_mutator_applies_fixed_locs_to_every_child(mutatorName, monkeypatch):
+  monkeypatch.setattr(randomUtils, 'randomPermutation', lambda values, engine=None: list(reversed(values)))
+  offsprings, dist = _identicalChildren(nChildren=5)
+  mutator = getattr(mutators, mutatorName)
+  mutated = mutator(offsprings.copy(deep=True), dist, locs=[2, 6], mutationProb=1.0, variables=list(dist.keys()))
+  changed = {tuple(np.flatnonzero(row != offsprings.values[0])) for row in mutated.values}
+  assert len(changed) == 1, 'fixed <locs> must be used for every child'
+  assert set(next(iter(changed))) <= set(range(2, 7))
+
 if __name__ == "__main__":
   from pytest_runner import run_module
   run_module(__file__)
