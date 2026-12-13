@@ -12,8 +12,15 @@ const fast = args.includes('--fast')
 const T = ms => (fast ? Math.min(ms, 120) : ms)
 const MODEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../tests/framework/AnalyticModels/projectile.py')
 
-const browser = await chromium.launch({ headless, args: ['--window-size=1720,1080'] })
-const page = await browser.newPage({ viewport: headless ? { width: 1680, height: 980 } : null })
+// RECORD=<dir>: record the browser to video (fixed 1680x980 viewport so the video is crisp)
+const record = process.env.RECORD
+const VIEW = { width: 1680, height: 980 }
+const browser = await chromium.launch({ headless, args: ['--window-size=1700,1100'] })
+const context = await browser.newContext({
+  viewport: headless || record ? VIEW : null,
+  ...(record ? { recordVideo: { dir: record, size: VIEW } } : {}),
+})
+const page = await context.newPage()
 page.on('pageerror', e => console.log('PAGEERROR', String(e)))
 await page.addInitScript(() => {
   localStorage.setItem('studio.theme', 'light')
@@ -165,6 +172,36 @@ const verdict = (await vbtn.innerText()).trim()
 await say('', `RAVEN's validator says: ${verdict}. Here is the XML the canvas wrote.`, 2600)
 await page.getByRole('button', { name: 'XML', exact: true }).click(); await pause(5000)
 await page.getByRole('button', { name: 'Canvas', exact: true }).click(); await pause(800)
+if (!process.env.NO_RUN) {
+  await say('', 'Now run it. Run sends the deck to RAVEN; the log streams in and the running step lights up.', 3000)
+  await page.locator('[data-action="run"]').click()
+  const main = page.locator('main')
+  const outcome = async () => {
+    for (let i = 0; i < 300; i++) {
+      await page.waitForTimeout(1000)
+      const text = await main.innerText()
+      if (/RAVEN did not start/.test(text)) return 'library'
+      if (/Finished/.test(text)) return 'done'
+      if (/Failed|Stopped/.test(text) && !/RAVEN did not start/.test(text) && i > 3) return 'failed'
+    }
+    return 'timeout'
+  }
+  let result = await outcome()
+  if (result === 'library') {
+    await say('', 'RAVEN stopped at its library check: this Python environment is older than this RAVEN pins. The card lists each library.', 4200)
+    await glide(await center(page.getByRole('button', { name: 'Run anyway (skip version check)' })), 25); await pause(600)
+    await say('', 'Run anyway skips only that check (RAVEN_IGNORE_VERSIONS=1). Fine for trying a deck; update the environment for real results.', 3800)
+    await page.getByRole('button', { name: 'Run anyway (skip version check)' }).click()
+    result = await outcome()
+  }
+  if (result === 'done') {
+    await say('', 'RAVEN finished: 100 samples through the projectile model, and the plot was written. Back to the canvas.', 3200)
+  } else {
+    await say('', `The run ended with: ${result}. The log above shows why.`, 4000)
+  }
+  console.log('RUN_RESULT', result)
+  await page.getByRole('button', { name: 'Canvas', exact: true }).click(); await pause(1000)
+}
 await say('', 'Done. The window stays open: drag nodes, draw or cut wires, try Essentials or Guided in the detail menu. Close the window when finished.', 6000)
 await page.evaluate(() => { document.getElementById('demo-caption').style.opacity = '0' })
 console.log('DEMO_DONE', verdict)
@@ -176,8 +213,11 @@ if (headless) {
     const { writeFileSync } = await import('node:fs')
     writeFileSync(process.env.SAVE_XML, xml + '\n')
   }
-  await browser.close()
+  await context.close(); await browser.close()
+} else if (record) {
+  await context.close(); await browser.close()   // finish the video file
 } else {
   await page.waitForEvent('close', { timeout: 0 }).catch(() => {})
   await browser.close().catch(() => {})
 }
+if (record) console.log('VIDEO', await page.video()?.path())

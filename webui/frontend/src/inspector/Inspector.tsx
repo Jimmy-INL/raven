@@ -65,7 +65,7 @@ function EntityPanel({ entity }: { entity: Entity }) {
             <Trash2 size={15} />
           </button>
         </div>
-        {spec?.description && <Doc text={spec.description} summary={spec.summary} open={detail === 'guided'} />}
+        {spec?.description && <Doc text={spec.description} summary={spec.summary} />}
       </header>
       <div className="flex-1 min-h-0 overflow-auto">
         {issues.length > 0 && (
@@ -87,8 +87,8 @@ function EntityPanel({ entity }: { entity: Entity }) {
   )
 }
 
-function Doc({ text, summary, open }: { text: string; summary?: string; open: boolean }) {
-  const [expanded, setExpanded] = useState(open)
+function Doc({ text, summary }: { text: string; summary?: string }) {
+  const [expanded, setExpanded] = useState(true)
   const long = text.length > (summary?.length ?? 0) + 20
   return (
     <div className="mt-2.5 text-xs text-ink-2 leading-[18px]">
@@ -231,7 +231,7 @@ function NodeFields({ node, spec, depth, detail, entityId }: { node: DeckNode; s
 
 function ChildBlock({ node, parent, spec, depth, detail, entityId }: { node: DeckNode; parent: DeckNode; spec?: NodeSpec; depth: number; detail: Detail; entityId: string }) {
   const update = useDeck(s => s.update)
-  const [open, setOpen] = useState(depth < 1)
+  const [open, setOpen] = useState(true)
   const remove = () => update(parent.id, p => ({ ...p, children: p.children.filter(c => c.id !== node.id) }))
   const leaf = !node.children.length && (spec ? !spec.children.length : true)
   if (leaf && spec && !spec.attributes.length) {
@@ -372,7 +372,7 @@ function AddChild({ parent, spec, required }: { parent: DeckNode; spec: NodeSpec
 
 function OptionalChildren({ parent, options }: { parent: DeckNode; options: NodeSpec[] }) {
   const update = useDeck(s => s.update)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   return (
     <div>
       <button className="flex items-center gap-1 text-2xs font-medium text-ink-2 hover:text-cher cursor-pointer" onClick={() => setOpen(!open)} aria-expanded={open}>

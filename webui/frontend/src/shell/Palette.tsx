@@ -46,7 +46,8 @@ function useCards(query: string) {
 
 export default function Palette() {
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<Record<string, boolean>>({ Models: true, Distributions: true, Samplers: true, DataObjects: true, Steps: true, OutStreams: true })
+  // everything starts unfolded; a click folds a group (and is remembered for the session)
+  const [folded, setFolded] = useState<Record<string, boolean>>({})
   const groups = useCards(query)
   const blocks = useSpecs(s => s.blocks)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -75,12 +76,12 @@ export default function Palette() {
         {groups.map(g => {
           const l = look(g.block)
           const Icon = l.icon
-          const isOpen = query ? true : open[g.block] ?? false
-          const shown = isOpen ? (query ? g.cards : g.cards.filter(c => !c.subType || g.cards.length < 12).slice(0, 14)) : []
+          const isOpen = query ? true : !folded[g.block]
+          const shown = isOpen ? g.cards : []
           return (
             <section key={g.block} className="mb-0.5">
-              <button className="w-full flex items-center gap-2 h-8 px-2 rounded-s hover:bg-sunk cursor-pointer text-left" aria-expanded={isOpen}
-                onClick={() => setOpen(o => ({ ...o, [g.block]: !isOpen }))}>
+              <button className="sticky top-0 z-10 w-full flex items-center gap-2 h-8 px-2 rounded-s bg-panel hover:bg-sunk cursor-pointer text-left" aria-expanded={isOpen}
+                onClick={() => setFolded(f => ({ ...f, [g.block]: isOpen }))}>
                 <ChevronRight size={14} className="text-ink-3 transition-transform duration-150" style={{ transform: isOpen ? 'rotate(90deg)' : undefined }} aria-hidden />
                 <Icon size={14} style={{ color: l.hue }} aria-hidden />
                 <span className="text-sm font-medium text-ink">{g.block}</span>
@@ -91,9 +92,6 @@ export default function Palette() {
                   <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                     transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden pl-1 pr-0.5">
                     {shown.map(c => <PaletteCard key={`${c.type}/${c.subType ?? ''}`} card={c} />)}
-                    {!query && g.cards.length > shown.length && (
-                      <li className="px-2 py-1 text-2xs text-ink-3">{g.cards.length - shown.length} more: search to find them</li>
-                    )}
                   </motion.ul>
                 )}
               </AnimatePresence>
