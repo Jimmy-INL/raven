@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { JSDOM } from 'jsdom'
+import { parseXML, toXML } from './deck'
+import { addRef, entitiesOf, portsFor, refsOf, removeEntity, removeRef, renameEntity, sequenceOf } from './graph'
+
+// parseXML uses the browser DOMParser; give the test one
+globalThis.DOMParser = new JSDOM().window.DOMParser
+
+const deckText = readFileSync(new URL('../../../../tests/framework/user_guide/ForwardSamplingStrategies/forwardSamplingMontecarlo.xml', import.meta.url), 'utf-8')
+
+describe('deck graph', () => {
+  const deck = parseXML(deckText)
+  const entities = entitiesOf(deck)
+  const byName = (n: string, block?: string) => entities.find(e => e.name === n && (!block || e.block === block))!
+
+  it('finds every named entity in entity blocks', () => {
+    expect(entities.map(e => `${e.block}.${e.name}`)).toContain('Samplers.monteCarlo')
+    expect(entities.filter(e => e.block === 'OutStreams')).toHaveLength(4)
+  })
+
+  it('resolves typed and plain-name references', () => {
+    const refs = refsOf(deck)
+    const sample = byName('sample')
+    const sampleRefs = refs.filter(r => r.from === sample.id).map(r => `${r.role}->${r.targetName}`)
+    expect(sampleRefs).toEqual(['Input->dummyIN', 'Model->projectile', 'Sampler->monteCarlo', 'Output->samples', 'Output->histories'])
+    // same name in two blocks: the Print "samples" is resolved by class, the PointSet by <source>
+    const print = byName('samples', 'OutStreams')
+    const src = refs.find(r => r.from === print.id)!
+    expect(src.to).toBe(byName('samples', 'DataObjects').id)
+    const dist = refs.filter(r => r.from === byName('monteCarlo').id)
+    expect(dist.map(r => r.path)).toEqual(['variable[v0] / distribution', 'variable[angle] / distribution'])
+  })
+
+  it('wires a step port into the deck in RAVEN order', () => {
+    const step = byName('writeHistories')
+    const port = portsFor('Steps', 'IOStep').find(p => p.role === 'Model')!
+    const next = addRef(deck, step, port, byName('projectile'))
+    const tags = entitiesOf(next).find(e => e.id === step.id)!
+    const node = next.children.find(c => c.tag === 'Steps')!.children.find(c => c.id === tags.id)!
+    expect(node.children.map(c => c.tag)).toEqual(['Input', 'Input', 'Model', 'Output', 'Output', 'Output', 'Output'])
+    expect(toXML(node)).toContain('<Model class="Models" type="ExternalModel">projectile</Model>')
+  })
+
+  it('wires a distribution into a new sampler variable, and unwiring removes it', () => {
+    const mc = byName('monteCarlo')
+    const port = portsFor('Samplers', 'MonteCarlo').find(p => p.role === 'distribution')!
+    const next = addRef(deck, mc, port, byName('vel_dist'), 'x0dist')
+    const ref = refsOf(next).find(r => r.from === mc.id && r.path.startsWith('variable[x0dist]'))!
+    expect(ref.to).toBe(byName('vel_dist').id)
+    const back = removeRef(next, ref.id)
+    expect(toXML(back)).toBe(toXML(deck))
+  })
+
+  it('renames an entity and every reference to it, including the Sequence', () => {
+    const step = byName('sample')
+    const next = renameEntity(deck, step, 'draw')
+    expect(sequenceOf(next)).toEqual(['draw', 'writeHistories'])
+    const mc = byName('monteCarlo')
+    const renamed = renameEntity(deck, mc, 'mc')
+    expect(toXML(renamed)).toContain('type="MonteCarlo">mc</Sampler>')
+  })
+
+  it('removing a step drops it from the Sequence', () => {
+    expect(sequenceOf(removeEntity(deck, byName('sample')))).toEqual(['writeHistories'])
+  })
+})

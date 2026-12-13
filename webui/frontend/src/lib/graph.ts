@@ -1,0 +1,344 @@
+// The canvas is a live view of the deck, never a second copy of it.
+//
+// Nodes: every named entity in an entity block (a <MonteCarlo name="mc">, a <PointSet name="out">...).
+// Edges: every reference one entity makes to another, which RAVEN writes two ways:
+//   1. typed references   <Sampler class="Samplers" type="MonteCarlo">mc</Sampler>  (Steps, Optimizers, ...)
+//   2. plain-name refs    <distribution>normal</distribution>, <source>samples</source> (Samplers, OutStreams)
+// Drawing a wire on the canvas writes one of those references into the deck; deleting a wire removes it.
+import type { DeckNode } from './types'
+import { makeNode, updateNode } from './deck'
+
+export const ENTITY_BLOCKS = ['Steps', 'Samplers', 'Optimizers', 'Models', 'Distributions', 'DataObjects',
+  'OutStreams', 'Functions', 'Metrics', 'Files', 'Databases'] as const
+export type Block = (typeof ENTITY_BLOCKS)[number]
+
+// Column each block sits in for the automatic layout (left to right = how data flows through a run).
+export const BLOCK_RANK: Record<string, number> = {
+  Distributions: 0, Files: 0, Functions: 0, Metrics: 0,
+  Samplers: 1, Optimizers: 1,
+  Models: 2, Databases: 2,
+  Steps: 3,
+  DataObjects: 4,
+  OutStreams: 5,
+}
+
+export interface Entity {
+  id: string          // DeckNode id of the entity
+  block: string       // Samplers
+  type: string        // MonteCarlo
+  name: string        // mc
+  subType?: string    // ROM subType, Plot subType ...
+}
+
+export interface Ref {
+  id: string          // DeckNode id of the referencing child (e.g. the <Sampler> or <distribution>)
+  from: string        // entity id that holds the reference (the Step, the Sampler ...)
+  to: string | null   // entity id referenced; null when the name does not resolve (a dangling ref)
+  role: string        // tag of the referencing node: Input, Output, Model, distribution, source ...
+  targetName: string
+  targetBlock?: string
+  path: string        // where it sits in the from-entity, for labels: "variable[v0] / distribution"
+  implicit?: boolean  // read from plot settings ("samples|Output|r"); shown, but edited in the plot itself
+}
+
+// Plot settings name their data inline: <x>samples|Input|v0</x>
+const PIPE_REF = /^\s*([A-Za-z_][\w.-]*)\|(Input|Output|input|output)\b/
+
+// Plain-name references RAVEN resolves by name (no class/type attributes), keyed by tag.
+// Learned from the RAVEN test suite: <distribution> in Samplers/Optimizers, <source> in OutStreams, ...
+export const NAME_REFS: Record<string, string[]> = {
+  distribution: ['Distributions'],
+  source: ['DataObjects', 'Databases'],
+  function: ['Functions'],
+  Target: ['Functions'],
+  target: ['Functions'],
+}
+
+export function entitiesOf(deck: DeckNode): Entity[] {
+  const out: Entity[] = []
+  for (const block of deck.children) {
+    if (!(ENTITY_BLOCKS as readonly string[]).includes(block.tag)) continue
+    for (const e of block.children) {
+      out.push({ id: e.id, block: block.tag, type: e.tag, name: e.attrs.name ?? '', subType: e.attrs.subType || undefined })
+    }
+  }
+  return out
+}
+
+export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
+  const byName = new Map<string, Entity[]>()
+  for (const e of entities) byName.set(e.name, [...(byName.get(e.name) ?? []), e])
+  const resolve = (name: string, block?: string, type?: string) => {
+    const hits = byName.get(name) ?? []
+    return hits.find(h => (!block || h.block === block) && (!type || h.type === type))
+      ?? hits.find(h => !block || h.block === block) ?? null
+  }
+  const refs: Ref[] = []
+  for (const from of entities) {
+    const node = findById(deck, from.id)
+    if (!node) continue
+    const walk = (n: DeckNode, trail: string[]) => {
+      for (const c of n.children) {
+        const label = c.attrs.name ? `${c.tag}[${c.attrs.name}]` : c.tag
+        const text = c.text.trim()
+        if (c.attrs.class && c.attrs.type !== undefined && text && !c.children.length) {
+          const to = resolve(text, c.attrs.class, c.attrs.type)
+          refs.push({ id: c.id, from: from.id, to: to?.id ?? null, role: c.tag, targetName: text, targetBlock: c.attrs.class, path: [...trail, c.tag].join(' / ') })
+        } else if (NAME_REFS[c.tag] && text && !c.children.length) {
+          const blocks = NAME_REFS[c.tag]
+          const to = blocks.map(b => resolve(text, b)).find(Boolean) ?? null
+          // plain names are only edges when they resolve: <source> can also be a literal file name
+          if (to) refs.push({ id: c.id, from: from.id, to: to.id, role: c.tag, targetName: text, targetBlock: to.block, path: [...trail, c.tag].join(' / ') })
+        }
+        if (c.children.length) walk(c, [...trail, label])
+      }
+    }
+    walk(node, [])
+    if (from.block === 'OutStreams') {
+      const seen = new Set(refs.filter(r => r.from === from.id).map(r => r.to))
+      const scan = (n: DeckNode) => {
+        for (const c of n.children) {
+          const m = !c.children.length ? PIPE_REF.exec(c.text) : null
+          const to = m ? resolve(m[1], 'DataObjects') : null
+          if (to && !seen.has(to.id)) {
+            seen.add(to.id)
+            refs.push({ id: c.id, from: from.id, to: to.id, role: 'source', targetName: to.name, targetBlock: 'DataObjects', path: 'plotSettings', implicit: true })
+          }
+          scan(c)
+        }
+      }
+      scan(node)
+    }
+  }
+  return refs
+}
+
+export function findById(root: DeckNode, id: string): DeckNode | null {
+  if (root.id === id) return root
+  for (const c of root.children) {
+    const hit = findById(c, id)
+    if (hit) return hit
+  }
+  return null
+}
+
+// ---- ports: which references an entity can make, from its schema ----------------------------
+export interface PortSpec {
+  role: string            // tag written into the deck (Input, Model, distribution, ...)
+  accepts: string[]       // blocks it can point at
+  many: boolean           // more than one wire allowed
+  required: boolean
+  under?: string          // parent tag the reference is written inside (e.g. variable for distribution)
+  write?: boolean         // data flows out of this entity into the target (a Step's Output)
+}
+
+// Where each Step role can point (RAVEN's Step docs: Input/Output take DataObjects, Files, Databases, ...).
+const STEP_PORTS: PortSpec[] = [
+  { role: 'Input', accepts: ['DataObjects', 'Files', 'Databases', 'Models'], many: true, required: true },
+  { role: 'Model', accepts: ['Models'], many: false, required: true },
+  { role: 'Sampler', accepts: ['Samplers'], many: false, required: false },
+  { role: 'Optimizer', accepts: ['Optimizers'], many: false, required: false },
+  { role: 'Function', accepts: ['Functions'], many: false, required: false },
+  { role: 'Output', accepts: ['DataObjects', 'OutStreams', 'Databases', 'Files', 'Models'], many: true, required: true, write: true },
+  { role: 'SolutionExport', accepts: ['DataObjects'], many: false, required: false, write: true },
+]
+const STEP_REQUIRED: Record<string, string[]> = {
+  MultiRun: ['Input', 'Model', 'Output'],
+  SingleRun: ['Input', 'Model', 'Output'],
+  RomTrainer: ['Input', 'Output'],
+  PostProcess: ['Input', 'Model', 'Output'],
+  IOStep: ['Input', 'Output'],
+}
+const TYPED_PORTS: Record<string, PortSpec> = {
+  TargetEvaluation: { role: 'TargetEvaluation', accepts: ['DataObjects'], many: false, required: false },
+  Restart: { role: 'Restart', accepts: ['DataObjects'], many: false, required: false },
+  ConstantSource: { role: 'ConstantSource', accepts: ['DataObjects', 'Files'], many: true, required: false },
+  ROM: { role: 'ROM', accepts: ['Models'], many: false, required: false },
+  Constraint: { role: 'Constraint', accepts: ['Functions'], many: true, required: false },
+  ImplicitConstraint: { role: 'ImplicitConstraint', accepts: ['Functions'], many: true, required: false },
+  Sampler: { role: 'Sampler', accepts: ['Samplers'], many: false, required: false },
+  Function: { role: 'Function', accepts: ['Functions'], many: false, required: false },
+  Source: { role: 'Source', accepts: ['DataObjects', 'Files'], many: false, required: false },
+  Model: { role: 'Model', accepts: ['Models'], many: true, required: false },
+  Metric: { role: 'Metric', accepts: ['Metrics'], many: true, required: false },
+  StoppingFunction: { role: 'StoppingFunction', accepts: ['Functions'], many: false, required: false },
+  ControlFunction: { role: 'ControlFunction', accepts: ['Functions'], many: false, required: false },
+}
+
+export function portsFor(block: string, type: string, spec?: { children: { name: string; attributes: { name: string }[]; minOccurs?: number }[] }): PortSpec[] {
+  if (block === 'Steps') {
+    const req = STEP_REQUIRED[type] ?? []
+    return STEP_PORTS.map(p => ({ ...p, required: req.includes(p.role) }))
+  }
+  const ports: PortSpec[] = []
+  if (spec) {
+    for (const c of spec.children) {
+      const attrs = new Set(c.attributes.map(a => a.name))
+      if (attrs.has('class') && attrs.has('type') && TYPED_PORTS[c.name]) {
+        ports.push({ ...TYPED_PORTS[c.name], required: (c.minOccurs ?? 0) > 0 })
+      }
+    }
+  }
+  if (block === 'Samplers' || block === 'Optimizers') {
+    ports.unshift({ role: 'distribution', accepts: ['Distributions'], many: true, required: false, under: 'variable' })
+  }
+  if (block === 'OutStreams') ports.unshift({ role: 'source', accepts: ['DataObjects', 'Databases'], many: true, required: true })
+  return ports
+}
+
+export const isTypedRole = (role: string) => !NAME_REFS[role]
+
+// Ports an entity shows: its schema ports plus any role it already uses that the schema list misses
+// (so every reference in a deck has somewhere to attach).
+export function portsWithRefs(entity: Entity, spec: Parameters<typeof portsFor>[2], refs: Ref[]): PortSpec[] {
+  const ports = portsFor(entity.block, entity.type, spec)
+  for (const r of refs) {
+    if (r.from === entity.id && !ports.some(p => p.role === r.role)) {
+      ports.push({ role: r.role, accepts: r.targetBlock ? [r.targetBlock] : [], many: true, required: false })
+    }
+  }
+  return ports
+}
+
+// The port a connection between two entities should use, trying the user's chosen port first.
+// from = the entity that will hold the reference. Returns null when nothing fits.
+export interface Wiring { from: Entity; port: PortSpec; to: Entity }
+export function resolveWiring(a: Entity, aPorts: PortSpec[], b: Entity, bPorts: PortSpec[], prefer?: { entity: string; role: string }): Wiring | null {
+  if (a.id === b.id) return null
+  const fits = (holder: Entity, ports: PortSpec[], other: Entity) => ports.filter(p => p.accepts.includes(other.block))
+  if (prefer) {
+    const [holder, ports, other] = prefer.entity === a.id ? [a, aPorts, b] : [b, bPorts, a]
+    const port = ports.find(p => p.role === prefer.role)
+    return port && port.accepts.includes(other.block) ? { from: holder, port, to: other } : null
+  }
+  // prefer a required port that is still free, then any read port, then a write port
+  const options: Wiring[] = [
+    ...fits(a, aPorts, b).map(port => ({ from: a, port, to: b })),
+    ...fits(b, bPorts, a).map(port => ({ from: b, port, to: a })),
+  ]
+  if (!options.length) return null
+  const score = (w: Wiring) => (w.port.required ? 0 : 2) + (w.port.write ? 1 : 0)
+  return options.sort((x, y) => score(x) - score(y))[0]
+}
+
+// ---- mutations: wiring the canvas writes the deck ------------------------------------------
+export function addRef(deck: DeckNode, from: Entity, port: PortSpec, to: Entity, varName?: string): DeckNode {
+  return updateNode(deck, from.id, n => {
+    if (port.under === 'variable') {
+      // a distribution reference lives inside a <variable>; make one named after the distribution
+      const vname = varName || to.name.replace(/_?dist$/i, '') || to.name
+      const existing = n.children.find(c => c.tag === 'variable' && c.attrs.name === vname)
+      if (existing) {
+        return { ...n, children: n.children.map(c => c === existing
+          ? { ...c, children: [...c.children.filter(k => k.tag !== 'distribution'), makeNode('distribution', {}, to.name)] } : c) }
+      }
+      const variable = makeNode('variable', { name: vname }, '', [makeNode('distribution', {}, to.name)])
+      const at = n.children.findIndex(c => c.tag === 'constant')
+      const children = [...n.children]
+      children.splice(at < 0 ? children.length : at, 0, variable)
+      return { ...n, children }
+    }
+    const ref = isTypedRole(port.role)
+      ? makeNode(port.role, { class: to.block, type: to.type }, to.name)
+      : makeNode(port.role, {}, to.name)
+    let children = port.many ? n.children : n.children.filter(c => c.tag !== port.role)
+    // keep a Step's children in RAVEN's conventional order
+    if (from.block === 'Steps') {
+      const order = STEP_PORTS.map(p => p.role)
+      const rank = (tag: string) => { const i = order.indexOf(tag); return i < 0 ? 99 : i }
+      const at = children.findIndex(c => rank(c.tag) > rank(port.role))
+      children = [...children]
+      children.splice(at < 0 ? children.length : at, 0, ref)
+      return { ...n, children }
+    }
+    return { ...n, children: [...children, ref] }
+  })
+}
+
+export function removeRef(deck: DeckNode, refId: string): DeckNode {
+  const strip = (n: DeckNode): DeckNode => {
+    if (!n.children.some(c => c.id === refId || containsId(c, refId))) return n
+    const children = n.children
+      .filter(c => c.id !== refId)
+      .map(c => {
+        const next = strip(c)
+        // a <variable> whose only content was the removed <distribution> goes with it
+        return next !== c && next.tag === 'variable' && !next.children.length ? null : next
+      })
+      .filter((c): c is DeckNode => c !== null)
+    return { ...n, children }
+  }
+  return strip(deck)
+}
+
+function containsId(n: DeckNode, id: string): boolean {
+  return n.children.some(c => c.id === id || containsId(c, id))
+}
+
+// Rename an entity and every reference to it, so wires survive renames.
+export function renameEntity(deck: DeckNode, entity: Entity, next: string): DeckNode {
+  const refs = refsOf(deck).filter(r => r.to === entity.id)
+  let out = updateNode(deck, entity.id, n => ({ ...n, attrs: { ...n.attrs, name: next } }))
+  for (const r of refs) out = updateNode(out, r.id, n => ({ ...n, text: next }))
+  // RunInfo/Sequence lists Step names
+  if (entity.block === 'Steps') {
+    const runInfo = out.children.find(c => c.tag === 'RunInfo')
+    const seq = runInfo?.children.find(c => c.tag === 'Sequence')
+    if (seq) out = updateNode(out, seq.id, n => ({ ...n, text: n.text.split(',').map(s => (s.trim() === entity.name ? next : s.trim())).join(',') }))
+  }
+  return out
+}
+
+export function uniqueName(deck: DeckNode, base: string): string {
+  const taken = new Set(entitiesOf(deck).map(e => e.name))
+  const stem = base.charAt(0).toLowerCase() + base.slice(1)
+  if (!taken.has(stem)) return stem
+  for (let i = 2; ; i++) if (!taken.has(`${stem}${i}`)) return `${stem}${i}`
+}
+
+export function blockNode(deck: DeckNode, block: string): DeckNode | undefined {
+  return deck.children.find(c => c.tag === block)
+}
+
+// Insert an entity into its block (creating the block in RAVEN's usual order if needed).
+const BLOCK_ORDER = ['RunInfo', 'TestInfo', 'Files', 'Models', 'Distributions', 'Samplers', 'Optimizers', 'Functions',
+  'Metrics', 'Steps', 'DataObjects', 'Databases', 'OutStreams', 'VariableGroups']
+export function insertEntity(deck: DeckNode, block: string, entity: DeckNode): DeckNode {
+  const existing = blockNode(deck, block)
+  if (existing) return updateNode(deck, existing.id, n => ({ ...n, children: [...n.children, entity] }))
+  const fresh = makeNode(block, {}, '', [entity])
+  const rank = (t: string) => { const i = BLOCK_ORDER.indexOf(t); return i < 0 ? 99 : i }
+  const children = [...deck.children]
+  const at = children.findIndex(c => rank(c.tag) > rank(block))
+  children.splice(at < 0 ? children.length : at, 0, fresh)
+  return { ...deck, children }
+}
+
+export function removeEntity(deck: DeckNode, entity: Entity): DeckNode {
+  // dangling references stay (they show as broken wires the user can fix); the Sequence drops the step
+  let out = deck
+  const block = blockNode(out, entity.block)
+  if (block) out = updateNode(out, block.id, n => ({ ...n, children: n.children.filter(c => c.id !== entity.id) }))
+  if (entity.block === 'Steps') {
+    const seq = out.children.find(c => c.tag === 'RunInfo')?.children.find(c => c.tag === 'Sequence')
+    if (seq) out = updateNode(out, seq.id, n => ({ ...n, text: n.text.split(',').map(s => s.trim()).filter(s => s && s !== entity.name).join(',') }))
+  }
+  return out
+}
+
+export function sequenceOf(deck: DeckNode): string[] {
+  const seq = deck.children.find(c => c.tag === 'RunInfo')?.children.find(c => c.tag === 'Sequence')
+  return (seq?.text ?? '').split(',').map(s => s.trim()).filter(Boolean)
+}
+
+export function setSequence(deck: DeckNode, names: string[]): DeckNode {
+  let runInfo = deck.children.find(c => c.tag === 'RunInfo')
+  let out = deck
+  if (!runInfo) {
+    runInfo = makeNode('RunInfo', {}, '', [])
+    out = { ...out, children: [runInfo, ...out.children] }
+  }
+  const seq = runInfo.children.find(c => c.tag === 'Sequence')
+  if (seq) return updateNode(out, seq.id, n => ({ ...n, text: names.join(',') }))
+  return updateNode(out, runInfo.id, n => ({ ...n, children: [...n.children, makeNode('Sequence', {}, names.join(','))] }))
+}

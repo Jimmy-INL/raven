@@ -1,0 +1,68 @@
+import { useEffect } from 'react'
+import { ReactFlowProvider } from '@xyflow/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useDeck } from './lib/store'
+import { useSpecs } from './lib/specs'
+import TopBar from './shell/TopBar'
+import Palette from './shell/Palette'
+import Inspector from './inspector/Inspector'
+import Canvas from './canvas/Canvas'
+import OutlineMode from './modes/OutlineMode'
+import XmlMode from './modes/XmlMode'
+import RunMode, { useRunner } from './modes/RunMode'
+import ErrorBoundary from './shell/ErrorBoundary'
+
+function useShortcuts() {
+  const undo = useDeck(s => s.undo)
+  const redo = useDeck(s => s.redo)
+  const setMode = useDeck(s => s.setMode)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || !!el?.closest?.('.cm-editor')
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
+      if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo() }
+      if (!mod && !typing && ['1', '2', '3', '4'].includes(e.key)) setMode((['canvas', 'outline', 'xml', 'run'] as const)[Number(e.key) - 1])
+      if (e.key === 'Escape' && !typing) useDeck.getState().select(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo, setMode])
+}
+
+export default function App() {
+  const mode = useDeck(s => s.mode)
+  const setMode = useDeck(s => s.setMode)
+  const theme = useDeck(s => s.theme)
+  const loadBlocks = useSpecs(s => s.loadBlocks)
+  const runner = useRunner()
+  useShortcuts()
+  useEffect(() => { loadBlocks() }, [loadBlocks])
+  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+  const building = mode === 'canvas' || mode === 'outline'
+  return (
+    <ReactFlowProvider>
+      <div className="h-full flex flex-col">
+        <TopBar onRun={() => { setMode('run'); void runner.start() }} running={runner.run?.status === 'running'} />
+        <div className="flex-1 min-h-0 flex">
+          {building && <Palette />}
+          <main className="flex-1 min-w-0 relative bg-paper">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={mode} className="absolute inset-0"
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
+                <ErrorBoundary label={`${mode} view`}>
+                  {mode === 'canvas' && <Canvas />}
+                  {mode === 'outline' && <OutlineMode />}
+                  {mode === 'xml' && <XmlMode />}
+                  {mode === 'run' && <RunMode runner={runner} />}
+                </ErrorBoundary>
+              </motion.div>
+            </AnimatePresence>
+          </main>
+          {building && <ErrorBoundary label="inspector"><Inspector /></ErrorBoundary>}
+        </div>
+      </div>
+    </ReactFlowProvider>
+  )
+}

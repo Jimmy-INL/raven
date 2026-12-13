@@ -1,0 +1,63 @@
+// What still needs the user's attention, per entity: required fields left empty (from the schema),
+// required Step connections not made, references to names that do not exist, and errors RAVEN's
+// own validator reported. Live issues need no server round trip; validator errors arrive on Validate.
+import type { DeckNode, NodeSpec, ValidationResult } from './types'
+import type { Entity, Ref } from './graph'
+import { portsFor } from './graph'
+
+export interface Issue {
+  entityId: string | null
+  nodeId?: string
+  kind: 'missing' | 'port' | 'dangling' | 'error'
+  message: string
+  field?: string
+}
+
+export function missingFields(node: DeckNode, spec: NodeSpec | undefined, trail = ''): { field: string; nodeId: string }[] {
+  if (!spec) return []
+  const out: { field: string; nodeId: string }[] = []
+  for (const a of spec.attributes) {
+    const v = node.attrs[a.name]
+    if (a.required && (v === undefined || (!v.trim() && a.name !== 'subType'))) out.push({ field: `${trail}${a.name}`, nodeId: node.id })
+  }
+  if (spec.contentType.type && !spec.children.length && !node.children.length && node.text.trim() === '' && trail) {
+    // a required leaf left empty
+    out.push({ field: trail.replace(/ \/ $/, ''), nodeId: node.id })
+  }
+  for (const c of spec.children) {
+    const present = node.children.filter(n => n.tag === c.name)
+    if ((c.minOccurs ?? 0) > 0 && !present.length && !(c.attributes.some(a => a.name === 'class'))) {
+      out.push({ field: `${trail}${c.name}`, nodeId: node.id })
+    }
+    for (const p of present) out.push(...missingFields(p, c, `${trail}${c.name} / `).filter(m => m.field !== `${trail}${c.name}` || (c.minOccurs ?? 0) > 0))
+  }
+  return out
+}
+
+export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | undefined, refs: Ref[]): Issue[] {
+  const issues: Issue[] = missingFields(node, spec).map(m => ({
+    entityId: entity.id, nodeId: m.nodeId, kind: 'missing' as const, field: m.field, message: `${m.field} is required`,
+  }))
+  const mine = refs.filter(r => r.from === entity.id)
+  for (const p of portsFor(entity.block, entity.type, spec)) {
+    if (p.required && !mine.some(r => r.role === p.role)) {
+      issues.push({ entityId: entity.id, kind: 'port', field: p.role, message: `connect a ${p.role.toLowerCase()} (${p.accepts.join(' or ')})` })
+    }
+  }
+  for (const r of mine.filter(r => !r.to)) {
+    issues.push({ entityId: entity.id, nodeId: r.id, kind: 'dangling', field: r.role, message: `${r.role} points at "${r.targetName}", which is not in this deck` })
+  }
+  return issues
+}
+
+const PATH = /^Simulation\.(\w+)\.(\w+)(?:\[([^\]]+)\])?/
+
+export function validatorIssues(result: ValidationResult | null, entities: Entity[]): Issue[] {
+  if (!result) return []
+  return result.errors.map(e => {
+    const m = PATH.exec(e.path)
+    const hit = m ? entities.find(x => x.block === m[1] && x.type === m[2] && (!m[3] || x.name === m[3])) : undefined
+    const where = m ? e.path.slice(m[0].length).replace(/^\./, '').replace(/\./g, ' / ') : ''
+    return { entityId: hit?.id ?? null, kind: 'error' as const, field: where || undefined, message: e.message + (hit || !e.path ? '' : ` (${e.path})`) }
+  })
+}

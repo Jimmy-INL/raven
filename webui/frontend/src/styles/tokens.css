@@ -1,0 +1,84 @@
+/* RAVEN Studio design tokens. Rationale: webui/DESIGN.md */
+:root {
+  --paper: #F3F6F8;
+  --panel: #FFFFFF;
+  --panel-2: #F8FAFB;
+  --sunk: #EBF0F4;
+  --ink: #0E1A26;
+  --ink-2: #4A5B6B;
+  --ink-3: #5E6F7F;
+  --line: #D9E1E8;
+  --line-2: #C5D0DA;
+  --cherenkov: #1766E8;
+  --cherenkov-soft: rgba(23, 102, 232, 0.12);
+  --cherenkov-glow: rgba(23, 102, 232, 0.35);
+  --on-cherenkov: #FFFFFF;
+  --ok: #13804B;
+  --warn: #9A5B00;
+  --bad: #C8283C;
+  --ok-soft: rgba(19, 128, 75, 0.1);
+  --warn-soft: rgba(178, 106, 0, 0.12);
+  --bad-soft: rgba(200, 40, 60, 0.1);
+  --grid-dot: #C9D3DC;
+  --shadow-1: 0 1px 2px rgba(14, 26, 38, 0.06), 0 1px 1px rgba(14, 26, 38, 0.04);
+  --shadow-2: 0 4px 12px rgba(14, 26, 38, 0.08), 0 1px 3px rgba(14, 26, 38, 0.06);
+  --shadow-lift: 0 18px 40px -8px rgba(14, 26, 38, 0.28), 0 6px 14px rgba(14, 26, 38, 0.1);
+  /* block hues (rails, ports, wires; never large fills) */
+  --b-Steps: #5B5BD6;
+  --b-Samplers: #0B7F7F;
+  --b-Optimizers: #C2298A;
+  --b-Models: #B0600A;
+  --b-Distributions: #8E4EC6;
+  --b-DataObjects: #3E6A9E;
+  --b-OutStreams: #2A7D38;
+  --b-Functions: #5F7183;
+  --b-Metrics: #5F7183;
+  --b-Files: #5F7183;
+  --b-Databases: #5F7183;
+  --b-RunInfo: #5F7183;
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --font-ui: 'Archivo Variable', system-ui, sans-serif;
+  --font-code: 'Fira Code Variable', ui-monospace, monospace;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --paper: #0A1420;
+  --panel: #0F1C2B;
+  --panel-2: #122235;
+  --sunk: #08111B;
+  --ink: #E4ECF3;
+  --ink-2: #93A4B5;
+  --ink-3: #7F92A5;
+  --line: #1F3044;
+  --line-2: #2A4058;
+  --cherenkov: #4C9AFF;
+  --cherenkov-soft: rgba(76, 154, 255, 0.14);
+  --cherenkov-glow: rgba(76, 154, 255, 0.5);
+  --on-cherenkov: #06101C;
+  --ok: #3DD68C;
+  --warn: #F5B544;
+  --bad: #FF6B7D;
+  --ok-soft: rgba(61, 214, 140, 0.12);
+  --warn-soft: rgba(245, 181, 68, 0.12);
+  --bad-soft: rgba(255, 107, 125, 0.12);
+  --grid-dot: #1B2B3D;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 6px 16px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-lift: 0 24px 48px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(76, 154, 255, 0.25);
+  --b-Steps: #8B8BF0;
+  --b-Samplers: #3CC6C6;
+  --b-Optimizers: #F06AC0;
+  --b-Models: #F0A040;
+  --b-Distributions: #B98AEF;
+  --b-DataObjects: #7FA7D9;
+  --b-OutStreams: #5CC46C;
+  --b-Functions: #9AA7B5;
+  --b-Metrics: #9AA7B5;
+  --b-Files: #9AA7B5;
+  --b-Databases: #9AA7B5;
+  --b-RunInfo: #9AA7B5;
+  color-scheme: dark;
+}

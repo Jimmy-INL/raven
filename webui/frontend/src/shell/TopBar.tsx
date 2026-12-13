@@ -1,0 +1,168 @@
+// Top bar: deck menu, mode switcher (a sliding indicator, not four buttons), detail level, undo,
+// validate and run.
+import { useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import {
+  BookOpen, ChevronDown, CodeXml, FilePlus2, FolderOpen, GraduationCap, Layers, ListTree, Moon, Network, Play, Redo2, Save,
+  ShieldCheck, SquareTerminal, Sun, Undo2, Loader,
+} from 'lucide-react'
+import { useDeck, type Detail, type Mode } from '../lib/store'
+import { emptyDeck, parseXML, toXML } from '../lib/deck'
+import { api } from '../lib/api'
+import { useGraph } from '../lib/useGraph'
+import Examples from './Examples'
+
+const MODES: { id: Mode; label: string; icon: typeof Network; key: string }[] = [
+  { id: 'canvas', label: 'Canvas', icon: Network, key: '1' },
+  { id: 'outline', label: 'Outline', icon: ListTree, key: '2' },
+  { id: 'xml', label: 'XML', icon: CodeXml, key: '3' },
+  { id: 'run', label: 'Run', icon: SquareTerminal, key: '4' },
+]
+const DETAILS: { id: Detail; label: string; icon: typeof Layers; hint: string }[] = [
+  { id: 'full', label: 'Full', icon: Layers, hint: 'Every setting RAVEN accepts' },
+  { id: 'essentials', label: 'Essentials', icon: ListTree, hint: 'Required and already-set settings' },
+  { id: 'guided', label: 'Guided', icon: GraduationCap, hint: 'Essentials with RAVEN’s explanation under each field' },
+]
+
+export default function TopBar({ onRun, running }: { onRun: () => void; running: boolean }) {
+  const mode = useDeck(s => s.mode)
+  const setMode = useDeck(s => s.setMode)
+  const theme = useDeck(s => s.theme)
+  const setTheme = useDeck(s => s.setTheme)
+  const undo = useDeck(s => s.undo)
+  const redo = useDeck(s => s.redo)
+  const canUndo = useDeck(s => s.past.length > 0)
+  const canRedo = useDeck(s => s.future.length > 0)
+  const deckName = useDeck(s => s.deckName)
+  const [validating, setValidating] = useState(false)
+  const graph = useGraph()
+  const validate = async () => {
+    setValidating(true)
+    const { deck, deckDir, setValidation } = useDeck.getState()
+    try { setValidation(await api.validate(toXML(deck), deckDir)) } finally { setValidating(false) }
+  }
+  const validation = useDeck(s => s.validation)
+  const open = graph.issues.length
+  return (
+    <header className="flex items-center gap-2 h-12 px-3 border-b border-line bg-panel shrink-0">
+      <Brand />
+      <DeckMenu name={deckName} />
+      <div className="w-px h-6 bg-line mx-1" />
+      <nav className="relative flex items-center h-8 p-0.5 rounded-m bg-sunk" aria-label="View">
+        {MODES.map(m => (
+          <button key={m.id} onClick={() => setMode(m.id)} aria-pressed={mode === m.id} title={`${m.label} (${m.key})`}
+            className={`relative z-10 flex items-center gap-1.5 h-7 px-2.5 rounded-s text-sm font-medium cursor-pointer transition-colors duration-150 ${mode === m.id ? 'text-ink' : 'text-ink-2 hover:text-ink'}`}>
+            {mode === m.id && <motion.span layoutId="mode-pill" className="absolute inset-0 -z-10 rounded-s bg-panel shadow-1" transition={{ type: 'spring', stiffness: 600, damping: 40 }} />}
+            <m.icon size={14} aria-hidden />{m.label}
+          </button>
+        ))}
+      </nav>
+      <DetailSwitch />
+      <div className="ml-auto flex items-center gap-1">
+        <button className="icon-btn" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (Cmd Z)"><Undo2 size={16} /></button>
+        <button className="icon-btn" onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo (Cmd Shift Z)"><Redo2 size={16} /></button>
+        <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+        <div className="w-px h-6 bg-line mx-1" />
+        <button className="btn-line" onClick={validate} disabled={validating} title="Check the deck with RAVEN's own input specs">
+          {validating ? <Loader size={14} className="animate-spin" aria-hidden /> : <ShieldCheck size={14} className={validation?.ok ? 'text-ok' : ''} aria-hidden />}
+          {validation ? (validation.ok ? 'Valid' : `${validation.errors.length} error${validation.errors.length === 1 ? '' : 's'}`) : 'Validate'}
+        </button>
+        <button className="btn-primary" data-action="run" onClick={onRun} disabled={running} title={open ? `${open} things still to finish` : 'Run the deck with RAVEN'}>
+          {running ? <Loader size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}{running ? 'Running' : 'Run'}
+        </button>
+      </div>
+    </header>
+  )
+}
+
+function Brand() {
+  return (
+    <div className="flex items-center gap-2 pl-1 pr-2 select-none">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
+        <circle cx="12" cy="12" r="10.5" fill="none" stroke="var(--cherenkov)" strokeWidth="1.6" />
+        <path d="M6.5 15.5 L10 9 L13 13 L17.5 6.5" fill="none" stroke="var(--cherenkov)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="17.5" cy="6.5" r="1.7" fill="var(--cherenkov)" />
+      </svg>
+      <span className="text-sm font-semibold text-ink" style={{ fontStretch: '86%', letterSpacing: '-0.01em' }}>RAVEN Studio</span>
+    </div>
+  )
+}
+
+function DetailSwitch() {
+  const detail = useDeck(s => s.detail)
+  const setDetail = useDeck(s => s.setDetail)
+  const [open, setOpen] = useState(false)
+  const cur = DETAILS.find(d => d.id === detail)!
+  return (
+    <div className="relative">
+      <button className="btn-quiet" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="listbox" title="How much of each entity to show">
+        <cur.icon size={14} aria-hidden />{cur.label}<ChevronDown size={13} className="text-ink-3" aria-hidden />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+            <motion.ul role="listbox" className="absolute left-0 top-9 z-50 w-72 rounded-l border border-line bg-panel p-1 shadow-lift"
+              initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -2, transition: { duration: 0.1 } }}
+              transition={{ type: 'spring', stiffness: 640, damping: 40 }}>
+              {DETAILS.map(d => (
+                <li key={d.id} role="option" aria-selected={d.id === detail}>
+                  <button className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-s text-left cursor-pointer ${d.id === detail ? 'bg-cher-soft' : 'hover:bg-sunk'}`}
+                    onClick={() => { setDetail(d.id); setOpen(false) }}>
+                    <d.icon size={15} className={d.id === detail ? 'text-cher mt-0.5' : 'text-ink-2 mt-0.5'} aria-hidden />
+                    <span><span className="block text-sm font-medium text-ink">{d.label}</span><span className="block text-xs text-ink-2">{d.hint}</span></span>
+                  </button>
+                </li>
+              ))}
+            </motion.ul>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function DeckMenu({ name }: { name: string }) {
+  const setDeck = useDeck(s => s.setDeck)
+  const [open, setOpen] = useState(false)
+  const [examples, setExamples] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+  const openFile = async (f: File) => {
+    try { setDeck(parseXML(await f.text()), { name: f.name, dir: null }) } catch (e) { alert(`${f.name} is not valid XML: ${(e as Error).message}`) }
+  }
+  const save = () => {
+    const blob = new Blob([toXML(useDeck.getState().deck) + '\n'], { type: 'application/xml' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = name
+    a.click()
+  }
+  const item = 'w-full flex items-center gap-2.5 px-2.5 h-8 rounded-s text-sm text-ink hover:bg-sunk cursor-pointer'
+  return (
+    <div className="relative">
+      <button className="btn-quiet font-code text-[13px] text-ink" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
+        {name}<ChevronDown size={13} className="text-ink-3" aria-hidden />
+      </button>
+      <input ref={file} type="file" accept=".xml" hidden onChange={e => e.target.files?.[0] && openFile(e.target.files[0])} />
+      <AnimatePresence>
+        {open && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+            <motion.div role="menu" className="absolute left-0 top-9 z-50 w-56 rounded-l border border-line bg-panel p-1 shadow-lift"
+              initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}
+              transition={{ type: 'spring', stiffness: 640, damping: 40 }}>
+              <button role="menuitem" className={item} onClick={() => { setDeck(emptyDeck(), { name: 'untitled.xml', dir: null }); setOpen(false) }}><FilePlus2 size={15} className="text-ink-2" aria-hidden />New deck</button>
+              <button role="menuitem" className={item} onClick={() => { setExamples(true); setOpen(false) }}><BookOpen size={15} className="text-ink-2" aria-hidden />Open a guide example</button>
+              <button role="menuitem" className={item} onClick={() => { file.current?.click(); setOpen(false) }}><FolderOpen size={15} className="text-ink-2" aria-hidden />Open file…</button>
+              <div className="h-px bg-line my-1" />
+              <button role="menuitem" className={item} onClick={() => { save(); setOpen(false) }}><Save size={15} className="text-ink-2" aria-hidden />Download XML</button>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>{examples && <Examples onClose={() => setExamples(false)} />}</AnimatePresence>
+    </div>
+  )
+}
