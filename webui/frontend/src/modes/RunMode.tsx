@@ -42,9 +42,9 @@ export function useRunner() {
   useEffect(() => {
     if (run?.status === 'running') setRunning({ step: steps[steps.length - 1] ?? null, runId: run.id })
   }, [steps, run?.status, run?.id, setRunning])
-  const start = async () => {
+  const start = async (ignoreVersions = false) => {
     const { deck, deckName, deckDir } = useDeck.getState()
-    const r = await api.startRun(toXML(deck), deckName, deckDir)
+    const r = await api.startRun(toXML(deck), deckName, deckDir, ignoreVersions)
     setRuns(rs => [r, ...rs])
     setCurrent(r.id)
   }
@@ -70,6 +70,11 @@ export default function RunMode({ runner }: { runner: Runner }) {
   const [follow, setFollow] = useState(true)
   useEffect(() => { if (follow && pre.current) pre.current.scrollTop = pre.current.scrollHeight }, [log, follow])
   const errors = useMemo(() => log.split('\n').filter(l => /ERROR|Traceback|Error:/.test(l)).slice(-5), [log])
+  // RAVEN's library check: '-> WRONG VERSION: lib "numpy" need "2.2" but found "1.26.4"'
+  const libraryProblem = useMemo(() => {
+    const hits = Array.from(log.matchAll(/WRONG VERSION: lib "([^"]+)" need "([^"]+)" but found "([^"]+)"/g)).map(m => ({ lib: m[1], need: m[2], found: m[3] }))
+    return hits.length ? hits : null
+  }, [log])
   const s = run ? STATUS[run.status] : null
   return (
     <div className="grid grid-cols-[280px_1fr] h-full min-h-0">
@@ -120,14 +125,30 @@ export default function RunMode({ runner }: { runner: Runner }) {
             <span className={`flex items-center gap-1.5 text-sm font-medium ${s.cls}`}><s.icon size={15} className={s.spin ? 'animate-spin' : ''} aria-hidden />{s.label}
               <span className="text-ink-2 font-normal tabular-nums">{run.elapsed.toFixed(1)}s</span>
               {run.returncode !== null && run.status !== 'done' && <span className="text-ink-2 font-normal">exit code {run.returncode}</span>}
+              {run.ignoreVersions && <span className="chip bg-warn-soft text-warn font-normal" title="Started with RAVEN_IGNORE_VERSIONS=1">version check skipped</span>}
             </span>
           ) : <span className="text-sm text-ink-2">RAVEN runs the deck {deckDir ? <>from <code className="font-code text-ink">{deckDir}</code></> : 'in a fresh folder'}.</span>}
           <label className="ml-auto flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} className="accent-[var(--cherenkov)]" />Follow log</label>
           {run?.status === 'running'
             ? <button className="btn-line text-bad" onClick={runner.stop}><CircleStop size={14} aria-hidden />Stop</button>
-            : <button className="btn-primary" onClick={runner.start}><Play size={14} aria-hidden />Run deck</button>}
+            : <button className="btn-primary" onClick={() => runner.start()}><Play size={14} aria-hidden />Run deck</button>}
         </div>
-        {errors.length > 0 && run?.status === 'failed' && (
+        {libraryProblem && run?.status === 'failed' ? (
+          <div className="mx-4 mt-3 rounded-m border border-warn/40 bg-warn-soft px-4 py-3">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-ink"><TriangleAlert size={14} className="text-warn" aria-hidden />RAVEN did not start: this Python environment has older library versions than this RAVEN requires</p>
+            <p className="mt-1 text-xs text-ink-2 max-w-[80ch]">
+              The deck was not run, so nothing is wrong with it. RAVEN checks its libraries before starting and stops if any version differs from
+              {' '}<code className="font-code">dependencies.xml</code>. To fix it for good, update the environment
+              {' '}(<code className="font-code">scripts/establish_conda_env.sh --install</code>). To try the deck now, run it without the check: results come from libraries RAVEN has not been qualified with.
+            </p>
+            <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-4 gap-y-0.5">
+              {libraryProblem.map(l => (
+                <li key={l.lib} className="text-2xs font-code text-ink"><span className="font-medium">{l.lib}</span> <span className="text-ink-2">has {l.found}, needs {l.need}</span></li>
+              ))}
+            </ul>
+            <button className="btn-line mt-3" onClick={() => runner.start(true)}><Play size={14} aria-hidden />Run anyway (skip version check)</button>
+          </div>
+        ) : errors.length > 0 && run?.status === 'failed' && (
           <div className="mx-4 mt-3 rounded-m border border-bad/30 bg-bad-soft px-3 py-2">
             <p className="flex items-center gap-1.5 text-sm font-medium text-bad"><TriangleAlert size={14} aria-hidden />RAVEN stopped with an error</p>
             <pre className="mt-1 text-2xs font-code text-ink whitespace-pre-wrap">{errors.join('\n')}</pre>

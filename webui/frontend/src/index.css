@@ -48,6 +48,10 @@ code, kbd, .font-code { font-family: var(--font-code); font-feature-settings: 'c
 .react-flow__minimap { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; box-shadow: var(--shadow-2); }
 .react-flow__minimap-mask { fill: var(--paper); fill-opacity: 0.72; }
 
+/* every port is easy to grab: a 22px invisible target around the visible dot */
+.port-hit::after { content: ''; position: absolute; inset: -6px; border-radius: 999px; }
+.port-hit:hover { filter: brightness(1.15); box-shadow: 0 0 0 4px color-mix(in srgb, var(--port) 22%, transparent); }
+
 /* data flowing along a wire (the one being drawn, and wires of a running step) */
 @keyframes flow { to { stroke-dashoffset: -24; } }
 .wire-live { stroke-dasharray: 6 6; animation: flow 0.7s linear infinite; }

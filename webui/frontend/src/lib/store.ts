@@ -14,6 +14,7 @@ interface DeckState {
   deck: DeckNode
   deckName: string
   deckDir: string | null        // folder relative paths resolve against (set when opened from an example/disk)
+  loads: number                 // bumps each time a whole deck is opened (the canvas fits it to view)
   selected: string | null       // DeckNode id
   mode: Mode
   detail: Detail
@@ -51,6 +52,7 @@ export const useDeck = create<DeckState>((set, get) => ({
   deck: emptyDeck(),
   deckName: 'untitled.xml',
   deckDir: null,
+  loads: 0,
   selected: null,
   mode: 'canvas',
   detail: stored<Detail>('studio.detail', 'full'),
@@ -62,7 +64,7 @@ export const useDeck = create<DeckState>((set, get) => ({
   paletteOpen: true,
   commandOpen: false,
   setDeck: (deck, meta) => set(s => ({
-    deck, selected: null, validation: null, layout: {}, past: [...s.past, s.deck].slice(-HISTORY), future: [],
+    deck, selected: null, validation: null, layout: {}, past: [...s.past, s.deck].slice(-HISTORY), future: [], loads: s.loads + 1,
     deckName: meta?.name ?? s.deckName, deckDir: meta?.dir !== undefined ? meta.dir : s.deckDir,
   })),
   commit: (next, select) => {

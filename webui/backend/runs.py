@@ -34,14 +34,16 @@ RUNS = Path(os.environ.get('RAVEN_STUDIO_RUNS', ROOT / 'webui_runs'))
 
 class Run:
   """ One RAVEN run started from the GUI. """
-  def __init__(self, runId, name, deckPath, logPath):
+  def __init__(self, runId, name, deckPath, logPath, ignoreVersions=False):
     """
       @ In, runId, str, unique id
       @ In, name, str, label shown in the GUI
       @ In, deckPath, Path, the input file RAVEN reads
       @ In, logPath, Path, combined stdout/stderr
+      @ In, ignoreVersions, bool, optional, skip RAVEN's library version check (RAVEN_IGNORE_VERSIONS)
       @ Out, None
     """
+    self.ignoreVersions = ignoreVersions
     self.id = runId
     self.name = name
     self.deckPath = deckPath
@@ -59,7 +61,8 @@ class Run:
     """
     end = self.finished or time.time()
     return {'id': self.id, 'name': self.name, 'status': self.status, 'returncode': self.returncode,
-            'started': self.started, 'elapsed': round(end - self.started, 1), 'deck': str(self.deckPath)}
+            'started': self.started, 'elapsed': round(end - self.started, 1), 'deck': str(self.deckPath),
+            'ignoreVersions': self.ignoreVersions}
 
 
 class RunManager:
@@ -72,12 +75,13 @@ class RunManager:
     self._runs = {}
     self._lock = threading.Lock()
 
-  def start(self, xml, name='deck', deckDir=None):
+  def start(self, xml, name='deck', deckDir=None, ignoreVersions=False):
     """
       Write the deck and start RAVEN on it.
       @ In, xml, str, the deck
       @ In, name, str, optional, label
       @ In, deckDir, str, optional, folder the deck's relative paths resolve against
+      @ In, ignoreVersions, bool, optional, skip RAVEN's library version check (RAVEN_IGNORE_VERSIONS=1)
       @ Out, run, Run, the started run
     """
     runId = uuid.uuid4().hex[:10]
@@ -86,7 +90,7 @@ class RunManager:
     base = Path(deckDir).resolve() if deckDir and Path(deckDir).is_dir() else folder
     deckPath = base / f'.studio_{runId}.xml'
     deckPath.write_text(xml, encoding='utf-8')
-    run = Run(runId, name, deckPath, folder / 'run.log')
+    run = Run(runId, name, deckPath, folder / 'run.log', ignoreVersions)
     with self._lock:
       self._runs[runId] = run
     threading.Thread(target=self._execute, args=(run,), daemon=True).start()
@@ -103,6 +107,8 @@ class RunManager:
     command = [*launcher.split(), str(run.deckPath)]
     env = dict(os.environ)
     env.pop('DISPLAY', None)
+    if run.ignoreVersions:
+      env['RAVEN_IGNORE_VERSIONS'] = '1'   # RAVEN's own switch (scripts/library_handler.py)
     with open(run.logPath, 'w', encoding='utf-8') as log:
       try:
         run.process = subprocess.Popen(command, cwd=str(run.deckPath.parent), stdout=log, stderr=subprocess.STDOUT,

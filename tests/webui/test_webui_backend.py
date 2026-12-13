@@ -129,3 +129,26 @@ def testDocsAreMarkdownNotLatex():
   rom = client.get('/api/schema/entity/Models/ROM', params={'subType': 'ARMA'}).json()
   assert '\\begin{' not in rom['description'] and '\\xmlNode' not in rom['description']
   assert rom['summary']
+
+
+def testIgnoreVersionsReachesRaven(monkeypatch, tmp_path):
+  # the opt-in sets RAVEN's own switch for the run; without it the variable is not set
+  import time
+  probe = tmp_path / 'probe.sh'
+  probe.write_text('#!/bin/bash\necho "RAVEN_IGNORE_VERSIONS=${RAVEN_IGNORE_VERSIONS:-unset}"\n')
+  probe.chmod(0o755)
+  monkeypatch.setenv('RAVEN_STUDIO_LAUNCHER', str(probe))
+  monkeypatch.delenv('RAVEN_IGNORE_VERSIONS', raising=False)
+  from webui.backend import runs
+  monkeypatch.setattr(runs, 'RUNS', tmp_path)
+  out = {}
+  for flag in (False, True):
+    run = client.post('/api/runs', json={'xml': '<Simulation/>', 'ignoreVersions': flag}).json()
+    for _ in range(100):
+      status = client.get(f"/api/runs/{run['id']}").json()
+      if status['run']['status'] not in ('queued', 'running'):
+        break
+      time.sleep(0.05)
+    out[flag] = status
+  assert 'RAVEN_IGNORE_VERSIONS=unset' in out[False]['log']['text']
+  assert 'RAVEN_IGNORE_VERSIONS=1' in out[True]['log']['text'] and out[True]['run']['ignoreVersions']

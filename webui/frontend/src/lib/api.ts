@@ -12,7 +12,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 export interface Example { id: string; title: string; section: string; description: string; blocks: string[]; entities: number }
-export interface RunSummary { id: string; name: string; status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; returncode: number | null; started: number; elapsed: number; deck: string }
+export interface RunSummary { id: string; name: string; status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; returncode: number | null; started: number; elapsed: number; deck: string; ignoreVersions?: boolean }
 
 const specCache = new Map<string, Promise<NodeSpec>>()
 let blocksCache: Promise<Record<string, BlockSummary>> | null = null
@@ -33,7 +33,8 @@ export const api = {
   validate: (xml: string, workingDir?: string | null) => post<ValidationResult>('/api/deck/validate', { xml, workingDir: workingDir ?? null }),
   examples: () => get<Example[]>('/api/examples'),
   example: (id: string) => get<{ xml: string; dir: string; name: string }>(`/api/examples/${id}`),
-  startRun: (xml: string, name: string, workingDir?: string | null) => post<RunSummary>('/api/runs', { xml, name, workingDir: workingDir ?? null }),
+  startRun: (xml: string, name: string, workingDir?: string | null, ignoreVersions = false) =>
+    post<RunSummary>('/api/runs', { xml, name, workingDir: workingDir ?? null, ignoreVersions }),
   runs: () => get<RunSummary[]>('/api/runs'),
   run: (id: string, offset: number) => get<{ run: RunSummary; log: { text: string; offset: number } }>(`/api/runs/${id}?offset=${offset}`),
   stopRun: (id: string) => post<{ stopped: boolean }>(`/api/runs/${id}/stop`, {}),

@@ -1,0 +1,20 @@
+// Build the demo deck, press Run (real RAVEN), expect the library card, press "Run anyway", expect success.
+import { chromium } from 'playwright'
+const [url, out, deckFile] = process.argv.slice(2)
+const browser = await chromium.launch()
+const page = await browser.newPage({ viewport: { width: 1512, height: 920 }, deviceScaleFactor: 2 })
+page.on('pageerror', e => console.log('PAGEERROR', String(e)))
+await page.goto(url)
+await page.waitForSelector('text=Add to deck')
+// open the deck through the app's own file input (Open file...)
+await page.locator('input[type="file"][accept=".xml"]').setInputFiles(deckFile)
+await page.waitForTimeout(1500)
+console.log('nodes', await page.locator('.react-flow__node').count())
+await page.locator('[data-action="run"]').click()
+const wait = async re => { for (let i = 0; i < 120; i++) { await page.waitForTimeout(1000); if (re.test(await page.locator('main').innerText())) return true } return false }
+console.log('library card', await wait(/RAVEN did not start/))
+await page.screenshot({ path: `${out}/40-library-card.png` })
+await page.getByRole('button', { name: 'Run anyway (skip version check)' }).click()
+console.log('finished', await wait(/Finished/))
+await page.screenshot({ path: `${out}/41-run-anyway.png` })
+await browser.close()

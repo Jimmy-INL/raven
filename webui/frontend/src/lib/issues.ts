@@ -47,6 +47,14 @@ export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | un
   for (const r of mine.filter(r => !r.to)) {
     issues.push({ entityId: entity.id, nodeId: r.id, kind: 'dangling', field: r.role, message: `${r.role} points at "${r.targetName}", which is not in this deck` })
   }
+  // RAVEN (Steps/MultiRun.py) refuses a data object that is both an Input and an Output of a MultiRun
+  if (entity.block === 'Steps' && entity.type === 'MultiRun') {
+    const inputs = new Set(mine.filter(r => r.role === 'Input' && r.targetBlock === 'DataObjects' && r.to).map(r => r.to))
+    for (const r of mine.filter(r => r.role === 'Output' && r.targetBlock === 'DataObjects' && r.to && inputs.has(r.to))) {
+      issues.push({ entityId: entity.id, nodeId: r.id, kind: 'error', field: 'Input', message:
+        `"${r.targetName}" is both an Input and an Output; RAVEN does not allow that in a MultiRun. Give the step a separate input data object (a placeholder PointSet with the same Input variables).` })
+    }
+  }
   return issues
 }
 

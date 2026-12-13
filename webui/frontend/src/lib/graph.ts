@@ -182,8 +182,9 @@ export function portsFor(block: string, type: string, spec?: { children: { name:
   if (block === 'Samplers' || block === 'Optimizers') {
     ports.unshift({ role: 'distribution', accepts: ['Distributions'], many: true, required: false, under: 'variable' })
   }
-  if (block === 'OutStreams') ports.unshift({ role: 'source', accepts: ['DataObjects', 'Databases'], many: true, required: true })
-  return ports
+  if (block === 'OutStreams' && !ports.some(p => p.role === 'source')) ports.unshift({ role: 'source', accepts: ['DataObjects', 'Databases'], many: true, required: true })
+  // one port per role, whatever source listed it first
+  return ports.filter((p, i) => ports.findIndex(q => q.role === p.role) === i)
 }
 
 export const isTypedRole = (role: string) => !NAME_REFS[role]
@@ -223,6 +224,11 @@ export function resolveWiring(a: Entity, aPorts: PortSpec[], b: Entity, bPorts: 
 
 // ---- mutations: wiring the canvas writes the deck ------------------------------------------
 export function addRef(deck: DeckNode, from: Entity, port: PortSpec, to: Entity, varName?: string): DeckNode {
+  // the same reference twice means nothing to RAVEN; keep the deck as it is
+  // (a distribution may feed several variables, so it only counts as the same under the same variable)
+  const vname = port.under === 'variable' ? (varName || to.name.replace(/_?dist$/i, '') || to.name) : null
+  if (refsOf(deck).some(r => r.from === from.id && r.role === port.role && r.to === to.id && !r.implicit
+    && (vname === null || r.path.startsWith(`variable[${vname}]`)))) return deck
   return updateNode(deck, from.id, n => {
     if (port.under === 'variable') {
       // a distribution reference lives inside a <variable>; make one named after the distribution

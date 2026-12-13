@@ -63,7 +63,7 @@ function Port({ port, refs, entity, side }: { port: PortSpec; refs: Ref[]; entit
         position={left ? Position.Left : Position.Right}
         isConnectableStart
         isConnectableEnd
-        className={ready ? 'port-ready' : ''}
+        className={`port-hit ${ready ? 'port-ready' : ''}`}
         style={{
           width: 11, height: 11, borderWidth: 2, borderRadius: 999, [left ? 'left' : 'right']: -6, top: '50%',
           ['--port' as string]: hue,
@@ -101,7 +101,7 @@ function Socket({ entity, kind, active }: { entity: Entity; kind: 'in' | 'out'; 
       position={out ? Position.Right : Position.Left}
       isConnectableStart
       isConnectableEnd
-      className={ready ? 'port-ready' : ''}
+      className={`port-hit ${ready ? 'port-ready' : ''}`}
       style={{
         width: 13, height: 13, borderWidth: 2, borderRadius: 999, top: HEAD_H / 2 + 1, [out ? 'right' : 'left']: -7,
         ['--port' as string]: l.hue,
@@ -109,6 +109,8 @@ function Socket({ entity, kind, active }: { entity: Entity; kind: 'in' | 'out'; 
         borderColor: snapped ? 'var(--cherenkov)' : l.hue,
         transform: `translateY(-50%) scale(${snapped ? 1.5 : ready ? 1.25 : 1})`,
         opacity: kind === 'in' && !active && !ready && !snapped ? 0 : 1,
+        // an invisible socket must not catch the pointer (it sits on the node's edge)
+        pointerEvents: kind === 'in' && !active && !ready && !snapped ? 'none' : undefined,
         transition: SPRING + ', opacity 160ms',
       }}
       aria-label={out ? `connect from ${entity.name}` : `write into ${entity.name}`}
@@ -161,7 +163,7 @@ function EntityNodeView({ data, selected, dragging }: NodeProps & { data: Entity
           initial={{ opacity: 0.7, scale: 1 }} animate={{ opacity: 0, scale: 1.18 }} transition={{ duration: 0.55, ease: [0.2, 0.7, 0.3, 1] }} />
       )}
       <div className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-m" style={{ background: l.hue }} />
-      <div className="border border-line rounded-m overflow-hidden">
+      <div className="border border-line rounded-m">
         <div className="flex items-start gap-2.5 pl-3.5 pr-2.5 pt-2.5 pb-1.5" style={{ minHeight: HEAD_H }}>
           <span className="mt-0.5 grid place-items-center w-7 h-7 rounded-s shrink-0"
             style={{ background: `color-mix(in srgb, ${l.hue} 14%, transparent)`, color: l.hue }}>
@@ -195,7 +197,7 @@ function EntityNodeView({ data, selected, dragging }: NodeProps & { data: Entity
           <div className="pl-3.5 pr-2.5 pb-2 font-code text-[11px] text-ink-3 truncate" title={summary}>{summary}</div>
         )}
         {rows > 0 && (
-          <div className="border-t border-line bg-panel-2 py-1">
+          <div className="border-t border-line bg-panel-2 py-1 rounded-b-m">
             {readPorts.map(p => <Port key={p.role} port={p} refs={refs} entity={entity} side="left" />)}
             {readPorts.length > 0 && writePorts.length > 0 && <div className="h-px bg-line mx-3 my-1" />}
             {writePorts.map(p => <Port key={p.role} port={p} refs={refs} entity={entity} side="right" />)}

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { parseXML, toXML } from './deck'
 import { addRef, entitiesOf, portsFor, refsOf, removeEntity, removeRef, renameEntity, sequenceOf } from './graph'
+import { entityIssues } from './issues'
 
 // parseXML uses the browser DOMParser; give the test one
 globalThis.DOMParser = new JSDOM().window.DOMParser
@@ -59,6 +60,28 @@ describe('deck graph', () => {
     const mc = byName('monteCarlo')
     const renamed = renameEntity(deck, mc, 'mc')
     expect(toXML(renamed)).toContain('type="MonteCarlo">mc</Sampler>')
+  })
+
+  it('wiring the same reference twice is a no-op', () => {
+    const step = byName('sample')
+    const port = portsFor('Steps', 'MultiRun').find(p => p.role === 'Output')!
+    expect(addRef(deck, step, port, byName('samples', 'DataObjects'))).toBe(deck)
+  })
+
+  it('a schema port and a default port with one role collapse to one', () => {
+    const spec = { children: [{ name: 'source', attributes: [{ name: 'class' }, { name: 'type' }] }] }
+    expect(portsFor('OutStreams', 'Plot', spec).filter(p => p.role === 'source')).toHaveLength(1)
+  })
+
+  it('flags a MultiRun that reads and writes the same data object (RAVEN refuses it)', () => {
+    const step = byName('sample')
+    const input = portsFor('Steps', 'MultiRun').find(p => p.role === 'Input')!
+    const bad = addRef(deck, step, input, byName('samples', 'DataObjects'))
+    const node = bad.children.find(c => c.tag === 'Steps')!.children.find(c => c.id === step.id)!
+    const issues = entityIssues(step, node, undefined, refsOf(bad))
+    expect(issues.some(i => i.kind === 'error' && i.message.includes('"samples" is both an Input and an Output'))).toBe(true)
+    const okNode = deck.children.find(c => c.tag === 'Steps')!.children.find(c => c.id === step.id)!
+    expect(entityIssues(step, okNode, undefined, refsOf(deck)).some(i => i.kind === 'error')).toBe(false)
   })
 
   it('removing a step drops it from the Sequence', () => {

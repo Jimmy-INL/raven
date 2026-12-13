@@ -187,6 +187,17 @@ export default function Canvas() {
         const d = Math.hypot(c.x - ev.clientX, c.y - ev.clientY)
         if (d < bestD) { best = c; bestD = d }
       }
+      // anywhere over a node counts as aiming at it: snap to its nearest fitting handle
+      if (!best) {
+        const over = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest('.react-flow__node') as HTMLElement | null
+        const id = over?.dataset.id
+        if (id) {
+          for (const c of cands.filter(k => k.entity.id === id)) {
+            const d = Math.hypot(c.x - ev.clientX, c.y - ev.clientY)
+            if (!best || d < bestD) { best = c; bestD = d }
+          }
+        }
+      }
       const rect = wrapper.current!.getBoundingClientRect()
       const vp = flow.getViewport()
       ix.getState().setSnap(best ? {
@@ -219,6 +230,25 @@ export default function Canvas() {
   }, [commit, flow, ix])
 
   // ---- palette drops -----------------------------------------------------------------------------
+  // nearest spot to a wanted position that does not overlap any node (with a gap for wires)
+  const freeSpot = useCallback((want: { x: number; y: number }) => {
+    const boxes = graph.entities.map(e => {
+      const p = positions[e.id]
+      const n = flow.getInternalNode(e.id)
+      return p ? { x: p.x, y: p.y, w: n?.measured?.width ?? NODE_W, h: n?.measured?.height ?? 110 } : null
+    }).filter((b): b is { x: number; y: number; w: number; h: number } => b !== null)
+    const GAP = 28
+    const clear = (x: number, y: number) => boxes.every(b => x + NODE_W + GAP <= b.x || x >= b.x + b.w + GAP || y + 90 + GAP <= b.y || y >= b.y + b.h + GAP)
+    if (clear(want.x, want.y)) return want
+    for (let r = 1; r < 30; r++) {
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const x = want.x + dx * r * 40, y = want.y + dy * r * 40
+        if (clear(x, y)) return { x, y }
+      }
+    }
+    return want
+  }, [graph.entities, positions, flow])
+
   const place = useCallback(async (item: PaletteItem, at: { x: number; y: number } | null, onto: string | null, link?: { from: Entity; port: PortSpec | null }) => {
     const before = useDeck.getState().deck
     const { deck: added, node } = await newEntity(before, item.block, item.type, item.subType)
@@ -248,16 +278,27 @@ export default function Canvas() {
       for (let k = 1; taken(y) && k < 40; k++) y = p.y + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 100
       pos = { x, y }
     } else if (at) {
-      pos = { x: at.x - NODE_W / 2, y: at.y - 30 }
+      pos = freeSpot({ x: at.x - NODE_W / 2, y: at.y - 30 })
     } else {
       const c = partner ? { x: (positions[partner.id]?.x ?? 0) + NODE_W + 110, y: positions[partner.id]?.y ?? 0 } : canvasBridge.center?.() ?? { x: 80, y: 80 }
       pos = c
     }
     moveNode(node.id, pos)
     commit(next, node.id)
+    // a node placed beside its partner may land off screen: glide the view just enough to show it
+    requestAnimationFrame(() => {
+      const r = wrapper.current?.getBoundingClientRect()
+      if (!r) return
+      const vp = flow.getViewport()
+      const sx = pos.x * vp.zoom + vp.x, sy = pos.y * vp.zoom + vp.y
+      const w = NODE_W * vp.zoom, h = 120 * vp.zoom, m = 48
+      const dx = sx < m ? m - sx : sx + w > r.width - m ? r.width - m - (sx + w) : 0
+      const dy = sy < m ? m - sy : sy + h > r.height - m ? r.height - m - (sy + h) : 0
+      if (dx || dy) flow.setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 350 })
+    })
     setLanded(node.id)
     setTimeout(() => setLanded(l => (l === node.id ? null : l)), 700)
-  }, [graph.byId, ports, positions, moveNode, commit])
+  }, [graph.byId, ports, positions, moveNode, commit, freeSpot, flow])
 
   useEffect(() => {
     canvasBridge.toFlow = p => flow.screenToFlowPosition(p)
@@ -279,15 +320,14 @@ export default function Canvas() {
     ix.getState().setFocus(null)
   }, [focus, positions, flow, ix])
 
-  // first view of a deck: fit it
-  const fitted = useRef<string | null>(null)
+  // a deck that was just opened is fitted to the view once; building never moves the camera
+  const loads = useDeck(s => s.loads)
+  const fitted = useRef(-1)
   useEffect(() => {
-    const key = graph.entities.map(e => e.id).join(',').slice(0, 64)
-    if (graph.entities.length && fitted.current !== key.slice(0, 8)) {
-      fitted.current = key.slice(0, 8)
-      requestAnimationFrame(() => flow.fitView({ padding: 0.12, duration: 0, maxZoom: 1 }))
-    }
-  }, [graph.entities, flow])
+    if (fitted.current === loads || !graph.entities.length) return
+    fitted.current = loads
+    requestAnimationFrame(() => flow.fitView({ padding: 0.12, duration: 0, maxZoom: 1 }))
+  }, [loads, graph.entities.length, flow])
 
   const relayout = () => {
     setLayout(autoLayout(graph.entities, graph.refs, heights()))
@@ -325,8 +365,6 @@ export default function Canvas() {
         panOnScroll
         zoomOnPinch
         proOptions={{ hideAttribution: true }}
-        fitView
-        fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--grid-dot)" />
         <MiniMap pannable zoomable position="bottom-right" nodeBorderRadius={6}
