@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="RAVEN Studio">
+    <rect width="512" height="512" rx="112" fill="#0F1C2B"/>
+    <g transform="translate(256 252) scale(1.02) translate(-259 -250)">
+      <path d="M40 392L92 352L150 290L204 212L250 150L292 98L332 74L372 78L474 112L404 136L364 148L378 182L380 242L356 306L312 350L262 366L196 380L120 410L58 412Z" fill="#DCEBFA"/>
+      <path d="M466 115L404 127" stroke="#0F1C2B" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="344" cy="122" r="24" fill="#0F1C2B"/><circle cx="344" cy="122" r="15" fill="#4C9AFF"/>
+      <path d="M150 436H440" stroke="#4C9AFF" stroke-width="22" stroke-linecap="round"/>
+    </g></svg>

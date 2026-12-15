@@ -92,15 +92,30 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
 }
 
 function Brand() {
+  const [about, setAbout] = useState(false)
   return (
-    <div className="flex items-center gap-2 pl-1 pr-2 select-none">
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r="10.5" fill="none" stroke="var(--cherenkov)" strokeWidth="1.6" />
-        <path d="M6.5 15.5 L10 9 L13 13 L17.5 6.5" fill="none" stroke="var(--cherenkov)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="17.5" cy="6.5" r="1.7" fill="var(--cherenkov)" />
-      </svg>
-      <span className="text-sm font-semibold text-ink" style={{ fontStretch: '86%', letterSpacing: '-0.01em' }}>RAVEN Studio</span>
-    </div>
+    <>
+      <button className="flex items-center gap-2 pl-1 pr-2 h-9 rounded-s select-none hover:bg-sunk cursor-pointer" onClick={() => setAbout(true)} aria-label="About RAVEN Studio">
+        <img src="/brand/raven-studio-glyph.svg" width={24} height={24} alt="" className="rounded-[6px] ring-1 ring-line-2" draggable={false} />
+        <span className="text-sm font-semibold text-ink" style={{ fontStretch: '86%', letterSpacing: '-0.01em' }}>RAVEN Studio</span>
+      </button>
+      <AnimatePresence>
+        {about && (
+          <>
+            <motion.div className="fixed inset-0 z-50 bg-ink/40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAbout(false)} />
+            <div className="fixed inset-0 z-50 grid place-items-center p-4 pointer-events-none">
+            <motion.div role="dialog" aria-label="About RAVEN Studio" className="pointer-events-auto w-[420px] max-w-full rounded-l border border-line bg-panel p-6 text-center shadow-lift"
+              initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ type: 'spring', stiffness: 520, damping: 38 }}>
+              <img src="/brand/raven-studio-emblem.svg" width={220} height={220} alt="RAVEN Studio emblem: a robotic raven perched on a workflow wire" className="mx-auto" />
+              <h2 className="mt-4 text-lg font-semibold text-ink">RAVEN Studio</h2>
+              <p className="mt-1 text-sm text-ink-2">Build, run and explore RAVEN decks visually. The deck is built from RAVEN's own input specs, so what you draw is what RAVEN reads.</p>
+              <button className="btn-line mt-5" onClick={() => setAbout(false)}>Close</button>
+            </motion.div>
+            </div>
+          </>
+        )}
+      </AnimatePresence>
+    </>
   )
 }
 
