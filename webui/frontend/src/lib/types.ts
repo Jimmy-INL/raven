@@ -34,6 +34,9 @@ export interface BlockSummary {
   summaries: Record<string, string>
   subSummaries: Record<string, Record<string, string>>
   settings?: boolean    // a deck section (RunInfo, TestInfo, VariableGroups), not a list of entity types
+  subGroups?: Record<string, Record<string, string[]>>   // entity type -> subType -> folders (backend/palette.py)
+  folderOrder?: string[]
+  manualOrder?: boolean // keep the entity order the backend sends (the manual's), not popularity
 }
 
 export interface ValidationError {

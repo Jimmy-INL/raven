@@ -302,3 +302,23 @@ def testDeckSectionsHaveFullSpecs():
   group = client.get('/api/schema/block/VariableGroups').json()['children'][0]
   assert group['name'] == 'Group' and group['attributes'][0]['name'] == 'name' and group['attributes'][0]['required']
   assert 'classesTested' in [c['name'] for c in client.get('/api/schema/block/TestInfo').json()['children']]
+
+
+def testPaletteGroupsFollowTheManual():
+  # Models in the manual's order; ROMs and PostProcessors in folders; internals left out
+  models = client.get('/api/schema/blocks').json()['Models']
+  assert models['entities'] == ['Code', 'Dummy', 'ROM', 'ExternalModel', 'EnsembleModel', 'HybridModel', 'LogicalModel', 'PostProcessor']
+  rom = models['subGroups']['ROM']
+  assert rom['Lasso'] == ['scikit-learn', 'Linear models'] and rom['GaussianProcessRegressor'] == ['scikit-learn', 'Gaussian processes']
+  assert rom['HODMD'] == ['Internal', 'Dynamic mode decomposition'] and rom['NDspline'] == ['Internal', 'Interpolation']
+  assert rom['KerasMLPRegression'] == ['TensorFlow-Keras']
+  # built by RAVEN from <Segment>, or abstract: never offered
+  for internal in ('Segments', 'Clusters', 'Collection', 'KerasBase', 'ScikitLearnBase', 'NDinterpolatorRom'):
+    assert internal not in models['subTyped']['ROM']
+  assert 'DMDBase' in models['subTyped']['ROM']                          # documented in the manual: kept
+  pp = models['subGroups']['PostProcessor']
+  assert pp['BasicStatistics'] == ['Statistics'] and pp['HistorySetSync'] == ['History sets']
+  assert 'ValidationBase' not in models['subTyped']['PostProcessor'] and 'ExternalPostProcessor' not in models['subTyped']['PostProcessor']
+  # real types that other types derive from stay
+  blocks = client.get('/api/schema/blocks').json()
+  assert 'DataSet' in blocks['DataObjects']['entities'] and 'GenericCode' in models['subTyped']['Code']

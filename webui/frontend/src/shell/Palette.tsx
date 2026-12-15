@@ -11,21 +11,21 @@ import { portsFor, resolveWiring, type Entity } from '../lib/graph'
 import { getSpec } from '../lib/specs'
 import { entitiesOf } from '../lib/graph'
 
-interface Card extends PaletteItem { summary: string; popular: boolean }
+interface Card extends PaletteItem { summary: string; popular: boolean; path: string[] }
 
 function useCards(query: string) {
   const blocks = useSpecs(s => s.blocks)
   return useMemo(() => {
-    const groups: { block: string; cards: Card[] }[] = []
+    const groups: { block: string; cards: Card[]; folderOrder: string[] }[] = []
     if (!blocks) return groups
     const q = query.trim().toLowerCase()
     // the deck's own sections first: one card each (RunInfo and TestInfo are singletons; a
     // VariableGroups card adds one <Group>)
     const settings: Card[] = SETTINGS_BLOCKS.filter(b => blocks[b]?.settings).map(b => ({
-      block: b, type: b === 'VariableGroups' ? 'Group' : b, summary: look(b).role, popular: false,
+      block: b, type: b === 'VariableGroups' ? 'Group' : b, summary: look(b).role, popular: false, path: [],
     }))
     const sHits = settings.filter(c => !q || `${c.block} ${c.type} deck settings ${c.summary}`.toLowerCase().includes(q))
-    if (sHits.length) groups.push({ block: 'Deck settings', cards: sHits })
+    if (sHits.length) groups.push({ block: 'Deck settings', cards: sHits, folderOrder: [] })
     for (const block of PALETTE_ORDER) {
       const b = blocks[block]
       if (!b) continue
@@ -34,18 +34,19 @@ function useCards(query: string) {
       for (const type of b.entities) {
         const subs = b.subTyped[type]
         if (subs?.length && type !== 'Plot') {
-          // ROM / PostProcessor / Code: each subType is its own card
-          cards.push({ block, type, summary: b.summaries[type] ?? '', popular: popular.includes(type) })
-          for (const st of subs) cards.push({ block, type, subType: st, summary: b.subSummaries[type]?.[st] ?? '', popular: false })
+          // ROM / PostProcessor / Code: a folder per entity type, its subTypes in the manual's groups
+          const where = b.subGroups?.[type] ?? {}
+          for (const st of subs) cards.push({ block, type, subType: st, summary: b.subSummaries[type]?.[st] ?? '', popular: false, path: [type, ...(where[st] ?? [])] })
         } else {
-          cards.push({ block, type, summary: b.summaries[type] || TYPE_HINTS[`${block}/${type}`] || '', popular: popular.includes(type) })
+          cards.push({ block, type, summary: b.summaries[type] || TYPE_HINTS[`${block}/${type}`] || '', popular: popular.includes(type), path: [] })
         }
       }
-      const match = (c: Card) => !q || `${c.type} ${c.subType ?? ''} ${block} ${c.summary}`.toLowerCase().includes(q)
+      const match = (c: Card) => !q || `${c.type} ${c.subType ?? ''} ${block} ${c.path.join(' ')} ${c.summary}`.toLowerCase().includes(q)
       const hits = cards.filter(match)
-      const rank = (c: Card) => (c.subType ? 50 : 0) + (popular.indexOf(c.type) + 1 || 40)
+      const order = new Map(b.entities.map((e, i) => [e, i]))
+      const rank = (c: Card) => (b.manualOrder ? order.get(c.type) ?? 99 : (popular.indexOf(c.type) + 1 || 40))
       hits.sort((a, b2) => rank(a) - rank(b2) || (a.subType ?? a.type).localeCompare(b2.subType ?? b2.type))
-      if (hits.length) groups.push({ block, cards: hits })
+      if (hits.length) groups.push({ block, cards: hits, folderOrder: b.folderOrder ?? [] })
     }
     return groups
   }, [blocks, query])
@@ -53,8 +54,9 @@ function useCards(query: string) {
 
 export default function Palette() {
   const [query, setQuery] = useState('')
-  // groups start folded so the list stays short; a click unfolds one (remembered for the session).
-  // A search shows every match unfolded.
+  // Blocks start unfolded, and so does a folder that holds folders (the structure shows at a glance);
+  // a folder of leaf cards (28 linear-model ROMs, 28 code interfaces) starts folded until clicked.
+  // A search opens every folder with a match.
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const groups = useCards(query)
   const blocks = useSpecs(s => s.blocks)
@@ -84,7 +86,7 @@ export default function Palette() {
         {groups.map(g => {
           const l = look(g.block)
           const Icon = l.icon
-          const isOpen = query ? true : !!open[g.block]
+          const isOpen = query ? true : open[g.block] ?? true
           const shown = isOpen ? g.cards : []
           return (
             <section key={g.block} className="mb-0.5">
@@ -99,7 +101,7 @@ export default function Palette() {
                 {isOpen && (
                   <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                     transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden pl-1 pr-0.5">
-                    {shown.map(c => <PaletteCard key={`${c.type}/${c.subType ?? ''}`} card={c} />)}
+                    <CardTree cards={shown} block={g.block} folderOrder={g.folderOrder} searching={!!query} open={open} setOpen={setOpen} />
                   </motion.ul>
                 )}
               </AnimatePresence>
@@ -271,5 +273,71 @@ function GhostBody({ item }: { item: PaletteItem }) {
         <div className="text-2xs text-ink-2">{l.noun}{item.subType ? ` / ${item.type}` : ''}</div>
       </div>
     </div>
+  )
+}
+
+// ---- folders: Models > ROM > scikit-learn > Linear models > Lasso ----------------------------------
+interface Folder { name: string; key: string; folders: Folder[]; cards: Card[]; count: number }
+
+function treeOf(cards: Card[], block: string, folderOrder: string[]): Folder {
+  const root: Folder = { name: block, key: block, folders: [], cards: [], count: 0 }
+  for (const c of cards) {
+    let node = root
+    node.count++
+    for (const name of c.path) {
+      let next = node.folders.find(f => f.name === name)
+      if (!next) { next = { name, key: `${node.key}/${name}`, folders: [], cards: [], count: 0 }; node.folders.push(next) }
+      next.count++
+      node = next
+    }
+    node.cards.push(c)
+  }
+  const rank = (n: string) => { const i = folderOrder.indexOf(n); return i < 0 ? folderOrder.length : i }
+  const sortTree = (f: Folder) => { f.folders.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)); f.folders.forEach(sortTree) }
+  // entity-type folders (ROM, PostProcessor) keep the block's order, so only sort below them
+  root.folders.forEach(sortTree)
+  return root
+}
+
+function CardTree({ cards, block, folderOrder, searching, open, setOpen }: {
+  cards: Card[]; block: string; folderOrder: string[]; searching: boolean
+  open: Record<string, boolean>; setOpen: (f: (o: Record<string, boolean>) => Record<string, boolean>) => void
+}) {
+  const root = useMemo(() => treeOf(cards, block, folderOrder), [cards, block, folderOrder])
+  // the block's own items, in order: plain cards and entity-type folders interleaved as they came
+  const items: (Card | Folder)[] = []
+  const seen = new Set<string>()
+  for (const c of cards) {
+    if (!c.path.length) items.push(c)
+    else if (!seen.has(c.path[0])) { seen.add(c.path[0]); items.push(root.folders.find(f => f.name === c.path[0])!) }
+  }
+  return <>{items.map(it => ('key' in it ? <FolderView key={it.key} f={it} depth={1} searching={searching} open={open} setOpen={setOpen} />
+    : <PaletteCard key={`${it.type}/${it.subType ?? ''}`} card={it} />))}</>
+}
+
+function FolderView({ f, depth, searching, open, setOpen }: {
+  f: Folder; depth: number; searching: boolean
+  open: Record<string, boolean>; setOpen: (f: (o: Record<string, boolean>) => Record<string, boolean>) => void
+}) {
+  const byDefault = f.folders.length > 0 && f.cards.length === 0
+  const isOpen = searching ? true : open[f.key] ?? byDefault
+  return (
+    <li className="list-none">
+      <button className="w-full flex items-center gap-1.5 h-7 pr-2 rounded-s hover:bg-sunk cursor-pointer text-left" style={{ paddingLeft: 4 + (depth - 1) * 12 }}
+        aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [f.key]: !isOpen }))}>
+        <ChevronRight size={13} className="text-ink-3 transition-transform duration-150 shrink-0" style={{ transform: isOpen ? 'rotate(90deg)' : undefined }} aria-hidden />
+        <span className={`truncate ${depth === 1 ? 'font-code text-[12.5px] text-ink' : 'text-xs text-ink-2'}`}>{f.name}</span>
+        <span className="ml-auto text-2xs text-ink-3 tabular-nums">{f.count}</span>
+      </button>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden" style={{ paddingLeft: 10 }}>
+            {f.folders.map(sub => <FolderView key={sub.key} f={sub} depth={depth + 1} searching={searching} open={open} setOpen={setOpen} />)}
+            {f.cards.map(c => <PaletteCard key={`${c.type}/${c.subType ?? ''}`} card={c} />)}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </li>
   )
 }

@@ -35,6 +35,7 @@ from pydantic import BaseModel
 from . import envcheck
 from . import examples as examplesModule
 from . import pluginhooks as pluginhooksModule
+from . import palette as paletteModule
 from . import runscan as runscanModule
 from . import schema as schemaModule
 from .docs import summary, toMarkdown
@@ -107,10 +108,22 @@ def blocks():
   s = _schema()
   out = {}
   for block, entry in s['blocks'].items():
-    subTyped = {entity.split('.', 1)[1]: sorted(subs) for entity, subs in s['subTypes'].items()
-                if entity.split('.', 1)[0] == block}
+    # subTypes nobody writes in an input (bases, aliases, ROM collections) stay out (palette.py)
+    hiddenSubs = {key: set(info['hidden']) for key, info in s.get('subGroups', {}).items()}
+    subTyped = {entity.split('.', 1)[1]: sorted(sub for sub in subs if sub not in hiddenSubs.get(entity, ()))
+                for entity, subs in s['subTypes'].items() if entity.split('.', 1)[0] == block}
+    subGroups = {entity.split('.', 1)[1]: info['groups'] for entity, info in s.get('subGroups', {}).items()
+                 if entity.split('.', 1)[0] == block}
+    hidden = set(entry.get('hidden', []))
+    names = [n for n in entry['entities'] if n not in hidden]
+    if block == 'Models':
+      order = {n: i for i, n in enumerate(paletteModule.MODEL_ORDER)}
+      names.sort(key=lambda n: (order.get(n, len(order)), n))
+    else:
+      names.sort()
     summaries = _distinct({name: node.get('summary', '') for name, node in entry['entities'].items()})
-    out[block] = {'description': entry['description'], 'entities': sorted(entry['entities']), 'subTyped': subTyped,
+    out[block] = {'description': entry['description'], 'entities': names, 'subTyped': subTyped, 'subGroups': subGroups,
+                  'folderOrder': paletteModule.FOLDER_ORDER, 'manualOrder': block == 'Models',
                   'settings': bool(entry.get('settings')),
                   'summaries': summaries,
                   'subSummaries': {entity: _distinct({sub: s['subTypes'][f'{block}.{entity}'][sub].get('summary', '') for sub in subs})

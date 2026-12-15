@@ -126,7 +126,12 @@ def buildSchema():
   import ravenframework.Simulation as simulationModule
   simulation = simulationModule.Simulation.getInputSpecification()
   topLevel = {sub.getName(): sub for sub in simulation.subs}
-  schema = {'root': 'Simulation', 'blocks': {}, 'subTypes': {}, 'errors': []}
+  schema = {'root': 'Simulation', 'blocks': {}, 'subTypes': {}, 'subGroups': {}, 'errors': []}
+  try:
+    from . import palette
+  except ImportError:  # run as a script
+    import palette
+  documented = palette.documentedNames()
   for block, module in BLOCKS.items():
     entry = {'description': '', 'entities': {}}
     if block in topLevel:
@@ -135,6 +140,13 @@ def buildSchema():
       entry['node'] = described
     if module is not None:
       factory = _factory(module)
+      classes = {}
+      for name in factory.knownTypes():
+        try:
+          classes[name] = factory.returnClass(name)
+        except Exception:
+          pass
+      entry['hidden'] = sorted(palette.hiddenEntities(classes, documented))
       for entityType in sorted(factory.knownTypes()):
         try:
           spec = factory.returnClass(entityType).getInputSpecification()
@@ -144,6 +156,14 @@ def buildSchema():
     schema['blocks'][block] = entry
   for (block, entityType), module in SUBTYPE_FACTORIES.items():
     factory = _factory(module)
+    classes = {}
+    for name in factory.knownTypes():
+      try:
+        classes[name] = factory.returnClass(name)
+      except Exception:
+        pass
+    groups, hiddenSubs = palette.organize(block, entityType, classes, documented)
+    schema['subGroups'][f'{block}.{entityType}'] = {'groups': groups, 'hidden': sorted(hiddenSubs)}
     subs = {}
     for subType in sorted(factory.knownTypes()):
       try:
