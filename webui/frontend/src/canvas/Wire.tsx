@@ -12,13 +12,34 @@ export interface WireData extends Record<string, unknown> {
   live: boolean         // part of the running step
   dangling?: boolean
   implicit?: boolean
+  feedback?: boolean    // closes a loop in the data flow (drawn as a loop back, dashed)
+  loopDepth?: number    // how far below the nodes a backward wire runs, to clear them
   onCut: () => void
+}
+
+// A wire whose target sits left of its source (a feedback loop, e.g. a sampler reading back the data its
+// step writes) would curl through both nodes as a bezier. Route it as a loop instead: out of the source to
+// the right, down past the lower of the two nodes, back left, and into the target port from the left.
+function loopPath(sx: number, sy: number, tx: number, ty: number, below: number) {
+  const r = 14, out = 26
+  const xr = sx + out, xl = tx - out
+  const yb = Math.max(sy, ty) + below
+  return {
+    path: `M ${sx} ${sy} H ${xr - r} Q ${xr} ${sy} ${xr} ${sy + r} V ${yb - r} Q ${xr} ${yb} ${xr - r} ${yb}`
+      + ` H ${xl + r} Q ${xl} ${yb} ${xl} ${yb - r} V ${ty + r} Q ${xl} ${ty} ${xl + r} ${ty} H ${tx}`,
+    labelX: (xr + xl) / 2, labelY: yb,
+  }
 }
 
 function WireView({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected }: EdgeProps & { data: WireData }) {
   const [hover, setHover] = useState(false)
   const connecting = useInteraction(s => s.connecting)
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, curvature: 0.32 })
+  const backward = targetX < sourceX + 40
+  const [bPath, bx, by] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, curvature: 0.32 })
+  const loop = backward ? loopPath(sourceX, sourceY, targetX, targetY, data.loopDepth ?? 90) : null
+  const path = loop?.path ?? bPath
+  const labelX = loop?.labelX ?? bx
+  const labelY = loop?.labelY ?? by
   const hue = look(data.fromBlock).hue
   const emphasis = selected || hover
   // a wire made while the app is open draws itself in from its source
@@ -41,7 +62,7 @@ function WireView({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
           stroke: selected ? 'var(--cherenkov)' : hue,
           strokeWidth: emphasis ? 2.4 : 1.6,
           opacity: connecting ? 0.25 : 0.9,
-          strokeDasharray: data.live ? undefined : data.dangling ? '3 4' : data.implicit ? '1 4' : undefined,
+          strokeDasharray: data.live ? undefined : data.dangling ? '3 4' : data.implicit ? '1 4' : data.feedback ? '6 4' : undefined,
           strokeLinecap: data.implicit ? 'round' : undefined,
         }}
       />
@@ -52,7 +73,9 @@ function WireView({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
           <div className="nodrag nopan absolute flex items-center gap-1 pointer-events-auto"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-            <span className="chip bg-panel border border-line text-ink-2 shadow-1 font-code">{data.role}</span>
+            <span className="chip bg-panel border border-line text-ink-2 shadow-1 font-code" title={data.feedback ? 'Feedback: this reads back data an earlier wire produces' : undefined}>
+              {data.role}{data.feedback ? ' (feedback)' : ''}
+            </span>
             {selected && !data.implicit && (
               <button className="grid place-items-center w-6 h-6 rounded-full bg-panel border border-line text-bad shadow-1 hover:bg-bad-soft cursor-pointer"
                 onClick={data.onCut} aria-label={`Disconnect ${data.role}`} title="Disconnect (Delete)">

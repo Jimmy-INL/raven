@@ -46,8 +46,9 @@ function useCards(query: string) {
 
 export default function Palette() {
   const [query, setQuery] = useState('')
-  // everything starts unfolded; a click folds a group (and is remembered for the session)
-  const [folded, setFolded] = useState<Record<string, boolean>>({})
+  // groups start folded so the list stays short; a click unfolds one (remembered for the session).
+  // A search shows every match unfolded.
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const groups = useCards(query)
   const blocks = useSpecs(s => s.blocks)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -63,7 +64,7 @@ export default function Palette() {
       <div className="px-3 pt-3 pb-2">
         <div className="flex items-baseline justify-between mb-2">
           <h2 className="panel-title">Add to deck</h2>
-          <span className="text-2xs text-ink-3">drag, or press Enter</span>
+          <span className="text-2xs text-ink-3">drag, or double-click</span>
         </div>
         <label className="relative block">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden />
@@ -76,12 +77,12 @@ export default function Palette() {
         {groups.map(g => {
           const l = look(g.block)
           const Icon = l.icon
-          const isOpen = query ? true : !folded[g.block]
+          const isOpen = query ? true : !!open[g.block]
           const shown = isOpen ? g.cards : []
           return (
             <section key={g.block} className="mb-0.5">
               <button className="sticky top-0 z-10 w-full flex items-center gap-2 h-8 px-2 rounded-s bg-panel hover:bg-sunk cursor-pointer text-left" aria-expanded={isOpen}
-                onClick={() => setFolded(f => ({ ...f, [g.block]: isOpen }))}>
+                onClick={() => setOpen(o => ({ ...o, [g.block]: !isOpen }))}>
                 <ChevronRight size={14} className="text-ink-3 transition-transform duration-150" style={{ transform: isOpen ? 'rotate(90deg)' : undefined }} aria-hidden />
                 <Icon size={14} style={{ color: l.hue }} aria-hidden />
                 <span className="text-sm font-medium text-ink">{g.block}</span>

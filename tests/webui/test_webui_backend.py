@@ -152,3 +152,87 @@ def testIgnoreVersionsReachesRaven(monkeypatch, tmp_path):
     out[flag] = status
   assert 'RAVEN_IGNORE_VERSIONS=unset' in out[False]['log']['text']
   assert 'RAVEN_IGNORE_VERSIONS=1' in out[True]['log']['text'] and out[True]['run']['ignoreVersions']
+
+
+def testOpenedDeckIsLocatedByContent():
+  # a deck opened from a file arrives without its folder; one with relative paths is found by
+  # name + identical content, so it runs from where its ModuleToLoad resolves
+  deck = ROOT / 'tests' / 'framework' / 'Optimizers' / 'GeneticAlgorithms' / 'continuous' / 'constrained' / 'testGATownsendConstrainedInvLin.xml'
+  r = client.post('/api/decks/locate', json={'name': deck.name, 'xml': deck.read_text()}).json()
+  assert r['needsFolder'] and r['folders'] == [str(deck.parent)]
+  # an edited copy is not "identical": no folder is guessed
+  r = client.post('/api/decks/locate', json={'name': deck.name, 'xml': deck.read_text() + '\n<!-- edited -->'}).json()
+  assert r['needsFolder'] and r['folders'] == []
+  # a self-contained deck needs no folder
+  r = client.post('/api/decks/locate', json={'name': 'x.xml', 'xml': '<Simulation><RunInfo><WorkingDir>w</WorkingDir></RunInfo></Simulation>'}).json()
+  assert not r['needsFolder']
+
+
+def testEnvironmentCheckUsesRavensOwnTools():
+  # the GUI's pre-run check must agree with what raven_framework does: it activates the env with
+  # establish_conda_env.sh and runs library_handler.checkLibraries in it, from a clean shell
+  r = client.get('/api/env').json()
+  assert r['state'] in ('ok', 'outdated', 'missing', 'error')
+  if r['state'] != 'error':
+    assert r['env'] and r['python'] and r['pythonVersion']
+    assert r['ok'] == (not r['missing'] and not r['wrong'])
+    for w in r['wrong']:
+      assert {'lib', 'need', 'found'} <= set(w)
+  assert client.get('/api/env').json()['checkedAt'] == r['checkedAt']     # cached
+  assert client.get('/api/env', params={'refresh': True}).json()['checkedAt'] >= r['checkedAt']
+
+
+def _plotRun(folder, plots):
+  """
+    A tiny run folder: a deck with the given <Plot> entities and one PNG per plot.
+    @ In, folder, Path, where to make it
+    @ In, plots, list, (name, subType, {setting: value})
+    @ Out, folder, Path, the run folder
+  """
+  from PIL import Image
+  folder.mkdir(parents=True, exist_ok=True)
+  body = ''.join(f'<Plot name="{n}" subType="{s}">' + ''.join(f'<{k}>{v}</{k}>' for k, v in opts.items()) + '</Plot>'
+                 for n, s, opts in plots)
+  (folder / 'deck.xml').write_text(f'<Simulation><OutStreams>{body}</OutStreams></Simulation>')
+  for n, _, _ in plots:
+    Image.new('RGB', (8, 8), 'white').save(folder / f'1-{n}.png')
+  return folder
+
+
+def testPluginDashboardHooks(tmp_path):
+  # a plugin's studio.py adds its own dashboard slots and labels; without it, its figures are
+  # generic, and a hook that raises is skipped instead of breaking the scan
+  from webui.backend import runscan
+  plugin = tmp_path / 'SomePlugin'
+  (plugin / 'src').mkdir(parents=True)
+  (plugin / 'src' / 'studio.py').write_text(
+    "STUDIO_API = 1\n"
+    "def dashboardCategories():\n  return [{'key': 'maps', 'name': 'Maps', 'hue': 'amber'}]\n"
+    "def classifyPlot(name, kind, settings, animated):\n"
+    "  return {'cat': 'maps', 'label': settings.get('title', 'Map'), 'note': '2D'} if kind == 'MapPlot' else None\n"
+    "def classifyFile(name, animated):\n  raise RuntimeError('broken hook')\n")
+  run = _plotRun(tmp_path / 'run', [('m', 'SomePlugin.MapPlot', {'title': 'Power map'}), ('p', 'SamplePlot', {})])
+  try:
+    runscan.configure(ROOT, [plugin])
+    r = runscan.scan(run)
+    assert [c['key'] for c in r['categories']] == ['maps', 'samples']
+    assert r['categories'][0]['hue'] == 'amber'
+    m = next(f for f in r['figures'] if f['plot'] == 'm')
+    assert (m['cat'], m['label'], m['note'], m['family']) == ('maps', 'Power map', '2D', 'SomePlugin')
+    (run / 'loose_figure.png').write_bytes((run / '1-m.png').read_bytes())
+    assert any(f['plot'] == 'loose_figure' for f in runscan.scan(run)['figures'])   # failing hook skipped
+    runscan.configure(ROOT, [])
+    r = runscan.scan(run)
+    assert [c['key'] for c in r['categories']] == ['samples', 'other']
+    assert next(f for f in r['figures'] if f['plot'] == 'm')['cat'] == 'other'
+  finally:
+    runscan.configure(ROOT, [Path(p) for p in __import__('webui.backend.examples', fromlist=['x']).pluginRoots()])
+
+
+def testPluginWithoutMatchingApiIsIgnored(tmp_path):
+  from webui.backend import pluginhooks
+  for i, body in enumerate(('STUDIO_API = 99\n', 'raise ImportError("x")\n', '')):
+    p = tmp_path / f'P{i}'
+    p.mkdir()
+    (p / 'studio.py').write_text(body)
+  assert pluginhooks.load([tmp_path / f'P{i}' for i in range(3)] + [tmp_path / 'missing']) == []

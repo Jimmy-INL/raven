@@ -12,6 +12,20 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 export interface Example { id: string; title: string; section: string; description: string; blocks: string[]; entities: number }
+export interface EnvCheck {
+  ok: boolean
+  state: 'ok' | 'outdated' | 'missing' | 'error'
+  env: string
+  python: string
+  pythonVersion: string
+  missing: { lib: string; need: string }[]
+  wrong: { lib: string; need: string; found: string }[]
+  error: string | null
+  seconds: number
+  checkedAt: number
+  fix: string
+  fixCommand?: string
+}
 export interface RunSummary { id: string; name: string; status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; returncode: number | null; started: number; elapsed: number; deck: string; ignoreVersions?: boolean }
 
 const specCache = new Map<string, Promise<NodeSpec>>()
@@ -32,10 +46,18 @@ export const api = {
   blockSpec: (block: string) => get<NodeSpec>(`/api/schema/block/${block}`),
   validate: (xml: string, workingDir?: string | null) => post<ValidationResult>('/api/deck/validate', { xml, workingDir: workingDir ?? null }),
   examples: () => get<Example[]>('/api/examples'),
+  env: (refresh = false) => get<EnvCheck>(`/api/env${refresh ? '?refresh=true' : ''}`),
+  locateDeck: (name: string, xml: string) => post<{ needsFolder: boolean; folders: string[] }>('/api/decks/locate', { name, xml }),
+  deckDirs: (path = '') => get<{ path: string; parent: string | null; dirs: { name: string; path: string; decks: number }[] }>(`/api/decks/dirs?path=${encodeURIComponent(path)}`),
   example: (id: string) => get<{ xml: string; dir: string; name: string }>(`/api/examples/${id}`),
   startRun: (xml: string, name: string, workingDir?: string | null, ignoreVersions = false) =>
     post<RunSummary>('/api/runs', { xml, name, workingDir: workingDir ?? null, ignoreVersions }),
   runs: () => get<RunSummary[]>('/api/runs'),
   run: (id: string, offset: number) => get<{ run: RunSummary; log: { text: string; offset: number } }>(`/api/runs/${id}?offset=${offset}`),
   stopRun: (id: string) => post<{ stopped: boolean }>(`/api/runs/${id}/stop`, {}),
+  outputs: (id: string) => get<RunOutputs>(`/api/runs/${id}/outputs`),
+  fileUrl: (id: string, path: string) => `/api/runs/${id}/file/${path.split('/').map(encodeURIComponent).join('/')}`,
 }
+
+export interface OutputFile { path: string; name: string; kind: 'image' | 'pdf' | 'html' | 'table' | 'text'; size: number; modified: number }
+export interface RunOutputs { folder: string | null; files: OutputFile[]; total?: number }

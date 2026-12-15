@@ -8,6 +8,8 @@ import { api, type RunSummary } from '../lib/api'
 import { toXML } from '../lib/deck'
 import { sequenceOf } from '../lib/graph'
 import { useInteraction } from '../canvas/interaction'
+import { useEnv } from '../shell/EnvStatus'
+import RunResults from './RunResults'
 
 const STEP_LINE = /-- Beginning (\w+) step "([^"]+)"/g
 
@@ -31,7 +33,7 @@ export function useRunner() {
         if (r.log.text) setLog(l => (l + r.log.text).slice(-400_000))
         setRuns(rs => [r.run, ...rs.filter(x => x.id !== r.run.id)])
         if (r.run.status === 'running' || r.run.status === 'queued') setTimeout(tick, 700)
-        else setRunning({ step: null, runId: null })
+        else { setRunning({ step: null, runId: null }); void useEnv.getState().refresh(true) }   // the env may have been fixed meanwhile
       } catch { if (live) setTimeout(tick, 1500) }
     }
     tick()
@@ -42,8 +44,10 @@ export function useRunner() {
   useEffect(() => {
     if (run?.status === 'running') setRunning({ step: steps[steps.length - 1] ?? null, runId: run.id })
   }, [steps, run?.status, run?.id, setRunning])
-  const start = async (ignoreVersions = false) => {
-    const { deck, deckName, deckDir } = useDeck.getState()
+  const start = async (ignoreVersions = false): Promise<void> => {
+    const { deck, deckName, deckDir, needsFolder, setFolderAsk } = useDeck.getState()
+    // a deck that loads files by relative path cannot run from a scratch folder: ask where it lives
+    if (needsFolder && !deckDir) { setFolderAsk(() => { void start(ignoreVersions) }); return }
     const r = await api.startRun(toXML(deck), deckName, deckDir, ignoreVersions)
     setRuns(rs => [r, ...rs])
     setCurrent(r.id)
@@ -76,6 +80,10 @@ export default function RunMode({ runner }: { runner: Runner }) {
     return hits.length ? hits : null
   }, [log])
   const s = run ? STATUS[run.status] : null
+  // Log while it runs; Outputs (the plot dashboard) once it has finished cleanly
+  const [view, setView] = useState<'log' | 'outputs'>('log')
+  const finishedOk = run?.status === 'done'
+  useEffect(() => { setView(finishedOk ? 'outputs' : 'log') }, [run?.id, finishedOk])
   return (
     <div className="grid grid-cols-[280px_1fr] h-full min-h-0">
       <aside className="border-r border-line bg-panel flex flex-col min-h-0">
@@ -128,7 +136,18 @@ export default function RunMode({ runner }: { runner: Runner }) {
               {run.ignoreVersions && <span className="chip bg-warn-soft text-warn font-normal" title="Started with RAVEN_IGNORE_VERSIONS=1">version check skipped</span>}
             </span>
           ) : <span className="text-sm text-ink-2">RAVEN runs the deck {deckDir ? <>from <code className="font-code text-ink">{deckDir}</code></> : 'in a fresh folder'}.</span>}
-          <label className="ml-auto flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} className="accent-[var(--cherenkov)]" />Follow log</label>
+          {run && (
+            <div className="ml-4 flex items-center rounded-s border border-line p-0.5" role="tablist" aria-label="Run view">
+              {(['log', 'outputs'] as const).map(v => (
+                <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
+                  className={`h-7 px-2.5 rounded-[5px] text-xs cursor-pointer ${view === v ? 'bg-cher text-on-cher' : 'text-ink-2 hover:bg-sunk'}`}>
+                  {v === 'log' ? 'Log' : 'Outputs'}
+                </button>
+              ))}
+            </div>
+          )}
+          {view === 'log' && <label className="ml-auto flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} className="accent-[var(--cherenkov)]" />Follow log</label>}
+          {view === 'outputs' && <span className="ml-auto" />}
           {run?.status === 'running'
             ? <button className="btn-line text-bad" onClick={runner.stop}><CircleStop size={14} aria-hidden />Stop</button>
             : <button className="btn-primary" onClick={() => runner.start()}><Play size={14} aria-hidden />Run deck</button>}
@@ -154,12 +173,14 @@ export default function RunMode({ runner }: { runner: Runner }) {
             <pre className="mt-1 text-2xs font-code text-ink whitespace-pre-wrap">{errors.join('\n')}</pre>
           </div>
         )}
+        {view === 'outputs' && run ? <div className="flex-1 min-h-0"><RunResults run={run} /></div> : (
         <pre ref={pre} className="flex-1 min-h-0 overflow-auto m-4 rounded-m border border-line bg-sunk p-3 text-[12px] leading-[18px] font-code text-ink-2 whitespace-pre-wrap"
           onScroll={e => { const el = e.currentTarget; setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40) }}>
           {log ? log.split('\n').map((l, i) => (
             <div key={i} className={/-- Beginning/.test(l) ? 'text-cher font-medium' : /ERROR|Traceback/.test(l) ? 'text-bad' : /WARNING/.test(l) ? 'text-warn' : ''}>{l || ' '}</div>
           )) : <span className="text-ink-3">{run ? 'Waiting for output…' : 'Press Run deck. The log streams here, and the running step lights up on the canvas.'}</span>}
         </pre>
+        )}
       </section>
     </div>
   )

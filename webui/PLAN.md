@@ -1,0 +1,236 @@
+# RAVEN Studio: plan and open decisions
+
+Living plan for RAVEN Studio. Revisit it before starting the next piece of work. Visual design
+rules are in [DESIGN.md](DESIGN.md); how to run it is in [README.md](README.md). Last updated
+2026-12-14.
+
+## Where things stand
+
+| Piece | State | Where |
+|---|---|---|
+| Canvas, Outline, XML, Run views | Built and tested | `webui/frontend/src` |
+| Run console + Python env check | Built. Env chip next to Run; library-version failure explained, opt-in "Run anyway" | `modes/RunMode.tsx`, `shell/EnvStatus.tsx`, `backend/envcheck.py` |
+| Output dashboard | **In Studio** under Run > Outputs > Plots dashboard; recent runs and Browse to any earlier run; Data files keeps the full output list | `public/dashboard/`, `modes/RunResults.tsx`, `backend/runscan.py` |
+| Decks opened from a file | Run from their own folder (found by content, or asked) | `shell/DeckFolder.tsx`, `/api/decks/locate` |
+| Branch | `raven_studio` on origin (Jimmy-INL fork); no PR yet | |
+| Language server (VS Code) | Separate PR #2657, not connected to Studio (on hold by choice) | `~/projects/raven-lsp` |
+| Plugin hooks | Dashboard slots and labels from a plugin's `studio.py`; input explorers **design only** (section 5) | `backend/pluginhooks.py` |
+
+## 1. Dashboard and Studio: one app, two places to look at results
+
+**Today the dashboard is a separate page with its own server.** Studio cannot reach it, and it
+cannot see Studio's runs except through the folder browser. That has to end: the dashboard
+belongs inside Studio.
+
+### Proposed design: a top-level "Results" view
+
+Studio's top bar becomes **Canvas | Outline | XML | Run | Results**, all over the same deck:
+
+- **Run → Results, automatically.** When a run finishes cleanly, Studio switches to Results,
+  opened on that run's working directory. On failure it stays on the log.
+- **Results → back to building in one click** (or key `1`). The deck is not touched by
+  looking at results.
+- **Results can open any old run** (recent-runs list and folder browser), without opening its
+  deck. The run bar says which run you are looking at, so building deck A while viewing deck B's
+  old results is never confusing.
+- **Deep link:** `?run=<folder>` opens Results on that folder, so a run can be bookmarked or sent.
+- Keyboard: `5` for Results, alongside `1`-`4` for the other views.
+
+### Reconcile with the uncommitted Outputs tab
+
+Another session added a Log / Outputs toggle inside the Run view (a tick-a-checkbox tile list).
+It overlaps the dashboard. Proposal: keep **one** results surface, the dashboard below, and reuse
+the good parts of that work:
+
+- keep: its `workingDirOf` (where RAVEN writes a deck's outputs), the "only files changed since
+  the run started" filter, the per-deck memory, and showing CSV / text / PDF outputs, which the
+  dashboard does not do yet;
+- drop: the tick-list picker (the dashboard's empty slots replace it);
+- fix: `backend/app.py` has **two `runFile` routes** with the same name and overlapping paths
+  (`/api/runs/{id}/file/{relPath:path}` and `/api/runs/{id}/file/{name}`), one from each
+  session. Only one can remain.
+
+**Decision needed:** which work the Studio worktree keeps (that session's, mine, or a merge as
+above), and whether Results is its own top-level view (proposed) or a tab inside Run.
+
+## 2. The output dashboard (the preview to fold in)
+
+What the user asked for, and what the preview does (tested in a real browser):
+
+- **Starts empty.** One empty slot per kind of plot **present in the run folder**; nothing is
+  shown until chosen. A plugin's slots appear only when it is installed (section 5).
+- **Run folder is the source.** After a Studio run: that run's working directory. Otherwise
+  **Recent runs** (folders that a RAVEN deck writes to, found by reading the deck's
+  `<WorkingDir>`) or **Browse…** to any folder (each folder shows its figure count).
+- **Fill a slot:** its dropdown, drag a plot from the left list onto it, or select it and click a
+  plot. **Drag onto empty space makes a new tile there.** "+ Add tile" for an any-plot tile.
+- **Arrange:** drag a tile's header to move it (others reflow), corner to resize (1-4 wide,
+  1-2 tall), **⇔ for two tiles wide**, x to remove, undo, reset. The layout is remembered per run.
+- **Animations** play in the tile: rewind, step, play/pause, scrubber, Loop / Once / Reflect,
+  speed. A numbered series (`1-x.png` ... `N-x.png`, e.g. SamplePlot) plays as one animation.
+- **Interactive HTML:** shown scaled in the tile (plot and text in proportion) and **↗ opens it
+  in its own browser tab**, as the old dashboard did.
+- **Plot details** for the selected tile: RAVEN's description of the plot class, its settings
+  from the deck, its files.
+- **Plot recognition:** from the deck next to the figures (folder or parent): each file is
+  matched to the `<Plot>` whose name it carries, so labels and views come from the plot's own
+  settings (a plugin's plots: from its hook). Without a deck it falls back to file names.
+- **Efficiency:** previews (480 px WebP) and animation frames are built once per folder and
+  cached; reopening a folder takes about 1 ms.
+
+Files: `runscan.py` (folder scan: becomes a backend module), `dashserver.py` (stand-in for
+Studio routes: becomes `/api/results/...`), `dashboard.html` + `dashboard.js` (the page: becomes
+a React view).
+
+### To do when folding it in
+
+1. Move `runscan.py` into `webui/backend/`; routes `/api/results/scan`, `/api/results/runs`,
+   `/api/results/dirs`, `/api/results/file` (path-checked like today).
+2. Port the page to a `Results` React view (same behavior), reuse Studio's tokens and shell.
+3. Run → Results on success; `?run=` deep link.
+4. Add the non-plot outputs (CSV preview table, text, PDF) from the Outputs work.
+5. Decide where previews are cached: inside each run folder (`.dashboard/`, today) or a central
+   cache under the user's home. **Decision needed.**
+6. Recent-runs search covers installed plugins' folders (done).
+
+### Known limits
+
+- `interfaceCheck` cannot produce plots: it replaces the simulation code with `echo`, so the code
+  writes nothing to plot.
+- Interactive HTML from some plotters loads Plotly from a CDN, so it needs a network connection.
+
+## 3. Frontend tools: our stack against the current state of the art
+
+Checked 2026-12-14 against npm / PyPI and official release notes (web search was unavailable, so
+pages were fetched directly). Items marked *unverified* were not confirmed.
+
+### Our stack against current releases
+
+| Tool (ours → latest) | What changed | Upgrade risk |
+|---|---|---|
+| Vite 6 → 8.4 | One Rust bundler (Rolldown) + Oxc; 10-30x faster builds ([blog](https://vite.dev/blog/announcing-vite8)) | Low. Node 20.19+; plugin-react v6 drops Babel |
+| Zustand 4 → 5.1 | Cleanup ([release](https://github.com/pmndrs/zustand/releases/tag/v5.0.0)) | Low. No default export; persist middleware changed |
+| Motion 12 → 15 | Smaller initial bundle, faster SVG ([changelog](https://github.com/motiondivision/motion/blob/main/CHANGELOG.md)) | Low (we use public API only) |
+| React 18.3 → 19.3 | Actions, `useOptimistic`, stable View Transitions; React Compiler 1.0 stable ([blog](https://react.dev/blog/2026/09/09/react-19-3)) | Medium; the ecosystem now expects 19 |
+| React Flow 12 → 13.1 | Split stores, faster ([changelog](https://github.com/xyflow/xyflow/blob/main/packages/react/CHANGELOG.md)) | **Real canvas rework**: `useStore` replaced, changeset class in `onNodesChange`, `fitView` padding now in pixels |
+| Tailwind 3.4 → 4.3 | Config in CSS, faster engine ([blog](https://tailwindcss.com/blog/tailwindcss-v4)) | **Needs Safari 16.4+ / Chrome 111+ / Firefox 128+**; check lab browsers |
+| TypeScript 5.6 → 7.0 | Native Go port, about 10x faster ([blog](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/)) | Wait: no programmatic API until 7.1; lint tooling breaks |
+
+### Established alternatives
+
+| Option | Verdict for RAVEN Studio |
+|---|---|
+| Svelte 5, Solid 2, Vue 3.5, Angular | Not worth a rewrite: React has the strongest node editor, CodeMirror bindings and schema-form libraries |
+| RJSF, JSON Forms | Worth it **if** RAVEN's spec can be exported as JSON Schema cheaply; could replace custom form code (XML quirks may still need custom widgets) |
+| Rete.js, LiteGraph | Keep React Flow: real DOM nodes hold forms; Comfy's LiteGraph fork is archived |
+| react-grid-layout, dockview | Candidates for the dashboard grid (react-grid-layout) or an IDE-style dockable workbench (dockview). Avoid golden-layout (last release 2022) |
+| Plotly 4, ECharts 6, Vega-Lite 6 | Keep Plotly (RAVEN already writes Plotly HTML). ECharts for very large series; Vega-Lite specs are the easiest for an LLM to write |
+| Panel, NiceGUI, Streamlit, Dash, Reflex, Trame | Python-only frameworks cannot easily do the node canvas. **Trame** if VTK / 3D viewers are ever needed; Panel for a cheap embedded results tab |
+
+### Early-stage: UI SDKs, declarative and generative UI
+
+| Approach | Maturity | Fit |
+|---|---|---|
+| **json-render** (Vercel Labs; component catalog with schemas, model emits JSON, React renders) ([repo](https://github.com/vercel-labs/json-render)) | Pre-1.0 | **Most promising**: RAVEN's schema becomes the catalog, so an assistant can only produce valid deck or dashboard pieces. Renders offline |
+| **A2UI** (agent-to-UI declarative standard) ([repo](https://github.com/a2ui-project/a2ui)) | Spec 1.0, renderers 0.17 | Same idea as a cross-vendor standard; fits "build me a sensitivity dashboard" |
+| **CopilotKit** + **AG-UI** protocol ([docs](https://docs.ag-ui.com/introduction)) | Production / 1.0 | Fastest route to an in-app assistant; some features push its hosted cloud (*unverified*) |
+| **MCP Apps** / MCP-UI ([repo](https://github.com/modelcontextprotocol/ext-apps)) | Stable spec | RAVEN tools and plots inside Claude, VS Code or ChatGPT; pairs with the language server, does not replace Studio |
+| Vercel AI SDK UI ([docs](https://ai-sdk.dev/docs/ai-sdk-ui/generative-user-interfaces)) | Production (RSC variant experimental) | Usable via tool calls; skip RSC |
+| OpenAI Apps SDK, Thesys, tldraw make-real | ChatGPT-only / hosted & closed / archived | Avoid |
+| v0, bolt, Lovable | Code generators, not runtimes | Prototyping only |
+
+Every generative option needs an LLM; on offline lab networks that means a locally hosted model
+(vLLM, Ollama). Studio already generates its UI from RAVEN's schema at runtime, so json-render or
+A2UI would standardize what it does rather than replace it.
+
+### Recommendation
+
+- **Now:** Vite 8, Zustand 5, Motion 15.
+- **Next:** React 19.3 with the Compiler, and React Flow 13, as one planned canvas refactor.
+- **After checking lab browsers:** Tailwind 4.
+- **Watch:** TypeScript 7.1; json-render / A2UI for an assistant; MCP Apps for RAVEN in VS Code;
+  RJSF if a JSON Schema export is cheap.
+- **Avoid:** framework switches, golden-layout, LiteGraph, make-real, AI SDK RSC, closed
+  generative-UI services.
+
+
+## Fixed 2026-12-14: decks opened with "Open file…" ran from the wrong folder
+
+Symptom: an old test deck (`testGATownsendConstrainedInvLin.xml`) failed with "The path provided for
+the ExternalModel named townsend does not exist". Cause: a browser never tells the page which folder
+a picked file came from, so Studio ran the deck from its run scratch folder, and the deck's
+`ModuleToLoad="../../../../../AnalyticModels/..."` pointed nowhere. Fix: on open, Studio asks the
+backend (`POST /api/decks/locate`) whether the deck has relative paths and finds an identical copy in
+the RAVEN checkout and plugins; one match is used automatically, otherwise a "Where does this deck
+live?" dialog asks (also shown on Run if no folder is set). Test: `testOpenedDeckIsLocatedByContent`.
+Note: a run from the deck's real folder writes outputs there (its WorkingDir), as `raven_framework`
+from the terminal does.
+
+
+## Added 2026-12-14: Python environment check before running
+
+A chip next to Run shows whether the environment RAVEN will run in matches this RAVEN's
+`dependencies.xml` (green: ready; amber: N libraries out of date; red: missing, or no env).
+Clicking it lists each library (has / needs), the fix command (`scripts/establish_conda_env.sh
+--install`, copyable with the real RAVEN path) and a re-check button. It re-checks after every run.
+
+It does **not** check "is raven_libraries activated": `raven_framework` activates
+`$RAVEN_LIBS_NAME` (or `.ravenrc`, default `raven_libraries`) itself on every run, so the GUI's
+shell does not matter. The mismatch the user hit was *inside* the right env (numpy 1.26 vs 2.2 and
+10 more). The check runs RAVEN's own `establish_conda_env.sh` + `library_handler.checkLibraries()`
+in a clean shell, so it cannot disagree with a real run (`backend/envcheck.py`, `GET /api/env`,
+about 2 s first time, cached until `dependencies.xml` / `.ravenrc` / `RAVEN_LIBS_NAME` change;
+started at server startup). Test: `testEnvironmentCheckUsesRavensOwnTools`.
+
+## 5. Plugin hooks: plugins teach Studio about their own outputs and inputs
+
+Studio's open code knows nothing about any plugin. A plugin may ship a `studio.py` (plugin root
+or `src/`) that Studio loads **by path** when the plugin is installed (`backend/pluginhooks.py`);
+the plugin package itself is never imported, and a plugin without one is unaffected. If the
+plugin is not installed, nothing of it appears: its figures are shown as generic figures.
+
+### Done: output dashboard hooks (`STUDIO_API = 1`)
+- `dashboardCategories()` -> extra dashboard slots `{key, name, hue}`, shown before RAVEN's;
+  `hue` is a colour token name (amber, teal, indigo, magenta, violet, slate).
+- `classifyPlot(name, kind, settings, animated)` -> `{cat, label, quantity?, cycle?, view?, note?}`
+  for a figure a deck's `<Plot>` wrote, or None if not the plugin's.
+- `classifyFile(name, animated)` -> slot key for a figure no deck claims, or None.
+- A hook that raises is skipped (logged once); a wrong `STUDIO_API` is ignored. The preview
+  cache is keyed on the installed hooks, so adding or removing a plugin re-scans.
+- Tests: `testPluginDashboardHooks`, `testPluginWithoutMatchingApiIsIgnored`.
+
+### Next: input explorers (design)
+Open a plugin's own input (geometry XML, YAML, a code deck) and see what it describes beside the
+editor; hover the drawing to light up the defining line, hover a line to light up the part.
+
+1. **Hook:** `inputExplorers()` -> list of `{id, title, match(path, text) -> bool,
+   explore(text) -> {spans, scene, captions}}`.
+   `spans` maps a part id to character ranges of the input, `[[line, firstChar, lastChar], ...]`,
+   computed by the plugin from its parsed model (so links are exact, not regex guesses).
+2. **One drawing format** so Studio needs one renderer: SVG primitives with ids (rect / hex
+   cell, polygon, circle, band, label, layer, colour-by-value with legend) plus an image layer.
+3. **Studio side:** CodeMirror editor + scene side by side; linking done only from `spans`
+   (hover either side, click to pin, scroll into view); live re-run on edit (debounced), parse
+   errors on the line, last good picture kept.
+4. **Access:** explorer routes exist only for installed plugins; a file is parsed only by the
+   plugin that claims it; plugin-specific designs and code live in the plugin's own repository.
+
+Build order: hook + renderer + span linking with a small open example (RAVEN's own `<Samplers>`
+grid or a Distribution plot) so it is testable without any plugin; then plugin explorers in the
+plugins' repos; then live re-parse.
+
+## 4. Later
+
+- Connect Studio to the language server (completion, hover, diagnostics, cross-references)
+  instead of its own XML completion. On hold by choice; PR #2657 must merge first.
+- An assistant that assembles a deck or a dashboard on request (json-render or A2UI, local model).
+- Plugin-provided views (editing a plugin's own inputs) through the same hooks.
+
+## Open decisions (summary)
+
+1. Which work the Studio worktree keeps: the uncommitted Outputs tab, the dashboard preview, or a
+   merge (proposed: dashboard as the one results surface, reusing the Outputs backend pieces).
+2. Results as a top-level view (proposed) or a tab inside Run.
+3. Preview cache location: inside each run folder, or central.
+4. Push `raven_studio` onto PR #2556 (force-push rewrites that open PR; confirm first).
+5. Upgrade order above.

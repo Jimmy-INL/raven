@@ -16,7 +16,7 @@ import { useDeck } from '../lib/store'
 import { useGraph } from '../lib/useGraph'
 import { useSpecs, specKey } from '../lib/specs'
 import { addRef, portsWithRefs, removeEntity, removeRef, resolveWiring, sequenceOf, type Entity, type PortSpec } from '../lib/graph'
-import { autoLayout, flowEdge, NODE_W } from '../lib/layout'
+import { autoLayout, feedbackRefs, flowEdge, NODE_W, resolveOverlaps } from '../lib/layout'
 import { look } from '../lib/blocks'
 import { newEntity } from '../lib/create'
 import { EntityNode, nodeHeight, type EntityData } from './EntityNode'
@@ -97,8 +97,10 @@ export default function Canvas() {
   }, [graph, specs, positions, selected, sequence])
 
   const cut = useCallback((refId: string) => commit(removeRef(useDeck.getState().deck, refId)), [commit])
+  const feedback = useMemo(() => feedbackRefs(graph.entities, graph.refs), [graph.entities, graph.refs])
   const edges = useMemo<Edge<WireData>[]>(() => {
     const out: Edge<WireData>[] = []
+    const h = heights()
     for (const r of graph.refs) {
       const fe = flowEdge(r)
       if (!fe) continue
@@ -110,17 +112,34 @@ export default function Canvas() {
         sourceHandle: write ? `port:${r.role}` : 'out',
         targetHandle: write ? 'in' : `port:${r.role}`,
         data: { role: r.implicit ? 'plot data' : r.role, fromBlock: sourceEntity?.block ?? 'Steps', implicit: r.implicit,
+          feedback: feedback.has(r.id), loopDepth: Math.max(h[source] ?? 110, h[target] ?? 110) / 2 + 40,
           live: runningStep !== null && graph.byId.get(r.from)?.name === runningStep, onCut: () => cut(r.id) },
         selected: selected === r.id,
         deletable: !r.implicit,
       })
     }
     return out
-  }, [graph, runningStep, cut, selected])
+  }, [graph, runningStep, cut, selected, feedback, heights])
+
+  // ---- no overlaps: once React Flow has measured the real node sizes, slide any auto-placed node
+  // that collides down below its neighbour. Nodes the user dragged stay exactly where they were put.
+  const pinned = useRef(new Set<string>())
+  const deckLoads = useDeck(s => s.loads)
+  useEffect(() => { pinned.current = new Set() }, [deckLoads])
+  const sizeKey = nodes.map(n => `${n.id}:${n.measured?.width ?? 0}x${n.measured?.height ?? 0}`).join('|')
+  useEffect(() => {
+    const size: Record<string, { w: number; h: number }> = {}
+    for (const n of nodes) if (n.measured?.width && n.measured?.height) size[n.id] = { w: n.measured.width, h: n.measured.height }
+    if (Object.keys(size).length < nodes.length) return   // wait until every node is measured
+    const moved = resolveOverlaps(positions, size, pinned.current)
+    if (Object.keys(moved).length) setLayout({ ...positions, ...moved })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sizeKey, positions])
 
   const onNodesChange = useCallback((changes: NodeChange<Node<EntityData>>[]) => {
     setNodes(ns => applyNodeChanges(changes, ns))
     for (const c of changes) {
+      if (c.type === 'position' && c.dragging) pinned.current.add(c.id)
       if (c.type === 'position' && c.position && !c.dragging) moveNode(c.id, c.position)
       if (c.type === 'remove') {
         const e = graph.byId.get(c.id)
@@ -330,7 +349,11 @@ export default function Canvas() {
   }, [loads, graph.entities.length, flow])
 
   const relayout = () => {
-    setLayout(autoLayout(graph.entities, graph.refs, heights()))
+    pinned.current = new Set()   // Tidy re-places everything, including nodes the user dragged
+    // lay out with the real measured heights where known, so the first pass already leaves room
+    const h = heights()
+    for (const e of graph.entities) { const m = flow.getInternalNode(e.id)?.measured?.height; if (m) h[e.id] = m }
+    setLayout(autoLayout(graph.entities, graph.refs, h))
     requestAnimationFrame(() => flow.fitView({ padding: 0.12, duration: 450, maxZoom: 1 }))
   }
 

@@ -32,7 +32,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import envcheck
 from . import examples as examplesModule
+from . import runscan as runscanModule
 from . import schema as schemaModule
 from .docs import summary, toMarkdown
 from .runs import RunManager
@@ -208,6 +210,45 @@ def exampleDeck(exampleId: str):
   return deck
 
 
+class Locate(BaseModel):
+  """ A deck opened from a file, to find where it lives. """
+  name: str
+  xml: str
+
+
+@app.post('/api/decks/locate')
+def locateDeck(request: Locate):
+  """
+    Where a deck opened from a file can run from: the folders holding an identical copy, and
+    whether it needs one at all (relative ModuleToLoad, input files, includes).
+    @ In, request, Locate, file name and content
+    @ Out, dict, {'needsFolder': bool, 'folders': [str]}
+  """
+  needs = examplesModule.needsFolder(request.xml)
+  return {'needsFolder': needs, 'folders': examplesModule.locate(request.name, request.xml) if needs else []}
+
+
+@app.get('/api/decks/dirs')
+def deckDirs(path: str = ''):
+  """
+    Folders inside a folder, for picking where a deck lives.
+    @ In, path, str, optional, folder (the RAVEN checkout when empty)
+    @ Out, dict, {'path', 'parent', 'dirs': [{'name', 'path', 'decks'}]}
+  """
+  root = Path(path).expanduser().resolve() if path else Path(__file__).resolve().parents[2]
+  if not root.is_dir():
+    raise HTTPException(404, f'no folder {root}')
+  dirs = []
+  for child in sorted(root.iterdir(), key=lambda p: p.name.lower()):
+    if child.is_dir() and not child.name.startswith('.'):
+      try:
+        decks = sum(1 for f in child.iterdir() if f.suffix == '.xml')
+      except OSError:
+        decks = 0
+      dirs.append({'name': child.name, 'path': str(child), 'decks': decks})
+  return {'path': str(root), 'parent': str(root.parent) if root.parent != root else None, 'dirs': dirs}
+
+
 @app.post('/api/runs')
 def startRun(request: RunRequest):
   """
@@ -241,6 +282,177 @@ def runStatus(runId: str, offset: int = 0):
   return {'run': run.summary(), 'log': RUNS.log(runId, offset)}
 
 
+@app.get('/api/runs/{runId}/outputs')
+def runOutputs(runId: str):
+  """
+    Files the run wrote into the deck's working directory (plots, printed data), newest first.
+    @ In, runId, str, run id
+    @ Out, dict, {'folder', 'files': [{'path', 'name', 'kind', 'size', 'modified'}]}
+  """
+  out = RUNS.outputs(runId)
+  if out is None:
+    raise HTTPException(404, f'unknown run {runId}')
+  return out
+
+
+@app.get('/api/runs/{runId}/file/{relPath:path}')
+def runFile(runId: str, relPath: str):
+  """
+    One output file of a run, for the Outputs view to embed.
+    @ In, runId, str, run id
+    @ In, relPath, str, path inside the run's working directory
+    @ Out, FileResponse, the file
+  """
+  path = RUNS.outputFile(runId, relPath)
+  if path is None:
+    raise HTTPException(404, f'no output {relPath} in run {runId}')
+  return FileResponse(path)
+
+
+# ---- output dashboard: any run folder, its figures recognized from the deck that wrote them ----
+runscanModule.configure(Path(__file__).resolve().parents[2], [Path(p) for p in examplesModule.pluginRoots()])
+
+
+def _runFolder(run):
+  """
+    Where a run wrote its figures: the deck's WorkingDir, resolved from the folder RAVEN ran in.
+    @ In, run, runs.Run, the run
+    @ Out, folder, Path, the folder
+  """
+  import xml.etree.ElementTree as ET
+  try:
+    text = (ET.parse(run.logPath.parent / 'deck.xml').getroot().findtext('RunInfo/WorkingDir') or '.').strip()
+  except (ET.ParseError, OSError):
+    text = '.'
+  folder = Path(text)
+  return folder if folder.is_absolute() else (run.deckPath.parent / folder).resolve()
+
+
+def _isRunFolder(folder, figures):
+  """
+    Whether a folder is a RAVEN run's output (not just images): Studio kept its deck there, or a
+    <Simulation> deck in the folder or its parent names it as its WorkingDir.
+    @ In, folder, Path, candidate
+    @ In, figures, list, figure files in it
+    @ Out, deck, str or None, the deck that wrote it
+  """
+  import re
+  import xml.etree.ElementTree as ET
+  if (folder / 'deck.xml').is_file():
+    return 'deck.xml'
+  for deck in [*folder.glob('*.xml'), *folder.parent.glob('*.xml')]:
+    try:
+      if deck.stat().st_size > 5_000_000:
+        continue
+      root = ET.parse(deck).getroot()
+    except (ET.ParseError, OSError):
+      continue
+    if root.tag != 'Simulation':
+      continue
+    wd = (root.findtext('RunInfo/WorkingDir') or '.').strip()
+    target = Path(wd).resolve() if Path(wd).is_absolute() else (deck.parent / wd).resolve()
+    names = tuple(p.attrib.get('name') for p in root.iter('Plot') if p.attrib.get('name'))
+    if target == folder.resolve() and names and any(re.sub(r'^\d+-', '', f.stem).startswith(names) for f in figures):
+      return deck.name
+  return None
+
+
+@app.get('/api/results/runs')
+def resultRuns(limit: int = 40):
+  """
+    Runs whose figures the dashboard can show, newest first: this session's Studio runs, then RAVEN
+    run folders found under the Studio run folder, the RAVEN tests and the installed plugins.
+    @ In, limit, int, optional, max entries
+    @ Out, dict, {'runs': [{'name', 'path', 'deck', 'figures', 'modified', 'studio'}]}
+  """
+  out, seen = [], set()
+  for summary in RUNS.all():
+    run = RUNS.get(summary['id'])
+    folder = _runFolder(run)
+    if folder.is_dir() and folder not in seen:
+      figs = [f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in runscanModule.FIGURE_EXT]
+      if figs:
+        seen.add(folder)
+        out.append({'name': summary['name'], 'path': str(folder), 'deck': summary['name'], 'figures': len(figs),
+                    'modified': max(f.stat().st_mtime for f in figs), 'studio': summary['status']})
+  roots = [Path(os.environ.get('RAVEN_STUDIO_RUNS', Path(__file__).resolve().parents[2] / 'webui_runs')),
+           Path(__file__).resolve().parents[2] / 'tests', *[Path(p) for p in examplesModule.pluginRoots()]]
+  def walk(d, level):
+    if d in seen or d.name.startswith(('.', '_')) or d.name in ('node_modules', 'gold', 'frames'):
+      return
+    seen.add(d)
+    try:
+      entries = list(d.iterdir())
+    except OSError:
+      return
+    figs = [f for f in entries if f.is_file() and f.suffix.lower() in runscanModule.FIGURE_EXT and not runscanModule.SKIP.match(f.name)]
+    if figs:
+      deck = _isRunFolder(d, figs)
+      if deck:
+        out.append({'name': d.name, 'path': str(d), 'deck': deck, 'figures': len(figs),
+                    'modified': max(f.stat().st_mtime for f in figs), 'studio': None})
+    if level < 6:
+      for e in entries:
+        if e.is_dir():
+          walk(e, level + 1)
+  for root in roots:
+    if root.is_dir():
+      walk(root, 0)
+  studio = [r for r in out if r['studio']]
+  rest = sorted((r for r in out if not r['studio']), key=lambda r: -r['modified'])
+  return {'runs': (studio + rest)[:limit]}
+
+
+@app.get('/api/results/dirs')
+def resultDirs(path: str = ''):
+  """
+    Folders inside a folder with their figure counts, for browsing to an old run.
+    @ In, path, str, optional, folder (the user's home when empty)
+    @ Out, dict, {'path', 'parent', 'figures', 'dirs': [{'name', 'path', 'figures'}]}
+  """
+  root = Path(path).expanduser().resolve() if path else Path.home()
+  if not root.is_dir():
+    raise HTTPException(404, f'no folder {root}')
+  count = lambda d: sum(1 for f in d.iterdir() if f.is_file() and f.suffix.lower() in runscanModule.FIGURE_EXT)
+  dirs = []
+  for child in sorted(root.iterdir(), key=lambda p: p.name.lower()):
+    if child.is_dir() and not child.name.startswith('.'):
+      try:
+        n = count(child)
+      except OSError:
+        n = 0
+      dirs.append({'name': child.name, 'path': str(child), 'figures': n})
+  return {'path': str(root), 'parent': str(root.parent) if root.parent != root else None, 'figures': count(root), 'dirs': dirs}
+
+
+@app.get('/api/results/scan')
+def resultScan(path: str):
+  """
+    The figures in a run folder, recognized from the deck that wrote them (see runscan.scan).
+    @ In, path, str, the folder
+    @ Out, dict, {'folder', 'decks', 'categories', 'figures'}
+  """
+  folder = Path(path).expanduser()
+  if not folder.is_dir():
+    raise HTTPException(404, f'no folder {folder}')
+  return runscanModule.scan(folder)
+
+
+@app.get('/api/results/file')
+def resultFile(root: str, path: str):
+  """
+    One file of a scanned run folder (nothing outside it).
+    @ In, root, str, the run folder
+    @ In, path, str, path inside it
+    @ Out, FileResponse, the file
+  """
+  base = Path(root).expanduser().resolve()
+  target = (base / path).resolve()
+  if base not in target.parents or not target.is_file():
+    raise HTTPException(404, f'{path} is not in {base}')
+  return FileResponse(target)
+
+
 @app.post('/api/runs/{runId}/stop')
 def stopRun(runId: str):
   """
@@ -248,6 +460,25 @@ def stopRun(runId: str):
     @ Out, dict, {'stopped': bool}
   """
   return {'stopped': RUNS.stop(runId)}
+
+
+@app.get('/api/env')
+def environment(refresh: bool = False):
+  """
+    Whether the Python environment RAVEN will run in matches this RAVEN's dependencies.xml.
+    @ In, refresh, bool, optional, run the check again
+    @ Out, dict, see envcheck.check
+  """
+  return envcheck.check(refresh)
+
+
+@app.on_event('startup')
+def _startEnvCheck():
+  """
+    @ In, None
+    @ Out, None
+  """
+  envcheck.warmUp()
 
 
 @app.get('/api/health')

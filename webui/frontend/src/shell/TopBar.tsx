@@ -11,6 +11,8 @@ import { emptyDeck, parseXML, toXML } from '../lib/deck'
 import { api } from '../lib/api'
 import { useGraph } from '../lib/useGraph'
 import Examples from './Examples'
+import DeckFolder, { useLocateOnOpen } from './DeckFolder'
+import EnvStatus from './EnvStatus'
 
 const MODES: { id: Mode; label: string; icon: typeof Network; key: string }[] = [
   { id: 'canvas', label: 'Canvas', icon: Network, key: '1' },
@@ -25,6 +27,7 @@ const DETAILS: { id: Detail; label: string; icon: typeof Layers; hint: string }[
 ]
 
 export default function TopBar({ onRun, running }: { onRun: () => void; running: boolean }) {
+  const folderAsk = useDeck(s => s.folderAsk)
   const mode = useDeck(s => s.mode)
   const setMode = useDeck(s => s.setMode)
   const theme = useDeck(s => s.theme)
@@ -69,10 +72,16 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
           {validating ? <Loader size={14} className="animate-spin" aria-hidden /> : <ShieldCheck size={14} className={validation?.ok ? 'text-ok' : ''} aria-hidden />}
           {validation ? (validation.ok ? 'Valid' : `${validation.errors.length} error${validation.errors.length === 1 ? '' : 's'}`) : 'Validate'}
         </button>
+        <EnvStatus />
         <button className="btn-primary" data-action="run" onClick={onRun} disabled={running} title={open ? `${open} things still to finish` : 'Run the deck with RAVEN'}>
           {running ? <Loader size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}{running ? 'Running' : 'Run'}
         </button>
       </div>
+      <AnimatePresence>{folderAsk && <DeckFolder suggestions={[]} onClose={() => {
+        const resume = useDeck.getState().folderAsk
+        useDeck.getState().setFolderAsk(null)
+        if (useDeck.getState().deckDir) resume?.()
+      }} />}</AnimatePresence>
     </header>
   )
 }
@@ -128,9 +137,16 @@ function DeckMenu({ name }: { name: string }) {
   const setDeck = useDeck(s => s.setDeck)
   const [open, setOpen] = useState(false)
   const [examples, setExamples] = useState(false)
+  const [folderAsk, setFolderAsk] = useState<string[] | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  const locate = useLocateOnOpen()
   const openFile = async (f: File) => {
-    try { setDeck(parseXML(await f.text()), { name: f.name, dir: null }) } catch (e) { alert(`${f.name} is not valid XML: ${(e as Error).message}`) }
+    let text: string
+    try { text = await f.text(); setDeck(parseXML(text), { name: f.name, dir: null }) } catch (e) { alert(`${f.name} is not valid XML: ${(e as Error).message}`); return }
+    // a picked file has no folder; one that loads files by relative path needs it to run
+    const r = await locate(f.name, text)
+    if (r.needsFolder && r.folders.length !== 1) setFolderAsk(r.folders)
+    if (file.current) file.current.value = ''
   }
   const save = () => {
     const blob = new Blob([toXML(useDeck.getState().deck) + '\n'], { type: 'application/xml' })
@@ -153,7 +169,7 @@ function DeckMenu({ name }: { name: string }) {
             <motion.div role="menu" className="absolute left-0 top-9 z-50 w-56 rounded-l border border-line bg-panel p-1 shadow-lift"
               initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}
               transition={{ type: 'spring', stiffness: 640, damping: 40 }}>
-              <button role="menuitem" className={item} onClick={() => { setDeck(emptyDeck(), { name: 'untitled.xml', dir: null }); setOpen(false) }}><FilePlus2 size={15} className="text-ink-2" aria-hidden />New deck</button>
+              <button role="menuitem" className={item} onClick={() => { setDeck(emptyDeck(), { name: 'untitled.xml', dir: null }); useDeck.getState().setNeedsFolder(false); setOpen(false) }}><FilePlus2 size={15} className="text-ink-2" aria-hidden />New deck</button>
               <button role="menuitem" className={item} onClick={() => { setExamples(true); setOpen(false) }}><BookOpen size={15} className="text-ink-2" aria-hidden />Open a guide example</button>
               <button role="menuitem" className={item} onClick={() => { file.current?.click(); setOpen(false) }}><FolderOpen size={15} className="text-ink-2" aria-hidden />Open file…</button>
               <div className="h-px bg-line my-1" />
@@ -163,6 +179,7 @@ function DeckMenu({ name }: { name: string }) {
         )}
       </AnimatePresence>
       <AnimatePresence>{examples && <Examples onClose={() => setExamples(false)} />}</AnimatePresence>
+      <AnimatePresence>{folderAsk && <DeckFolder suggestions={folderAsk} onClose={() => setFolderAsk(null)} />}</AnimatePresence>
     </div>
   )
 }

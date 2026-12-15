@@ -20,15 +20,40 @@
   @author: Mohammad Abdo (@Jimmy-INL)
 """
 import os
+import re
 import signal
 import subprocess
 import sys
 import threading
 import time
 import uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# what the Outputs view can show, by extension
+OUTPUT_KINDS = {
+  '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.gif': 'image', '.svg': 'image', '.webp': 'image',
+  '.pdf': 'pdf', '.html': 'html', '.htm': 'html',
+  '.csv': 'table', '.txt': 'text', '.xml': 'text', '.json': 'text', '.log': 'text',
+}
+MAX_OUTPUTS = 500
+
+
+def workingDirOf(xml, base):
+  """
+    The folder RAVEN writes a deck's outputs to: <RunInfo><WorkingDir>, relative to the deck's folder.
+    @ In, xml, str, the deck
+    @ In, base, Path, the folder the deck runs from
+    @ Out, folder, Path, the working directory (base itself when the deck names none)
+  """
+  try:
+    node = ET.fromstring(xml).find('RunInfo/WorkingDir')
+  except ET.ParseError:
+    node = None
+  text = (node.text or '').strip() if node is not None else ''
+  return (base / text).resolve() if text else base.resolve()
 RUNS = Path(os.environ.get('RAVEN_STUDIO_RUNS', ROOT / 'webui_runs'))
 
 
@@ -53,6 +78,7 @@ class Run:
     self.started = time.time()
     self.finished = None
     self.process = None
+    self.workingDir = None    # where RAVEN writes this run's outputs (set when started)
 
   def summary(self):
     """
@@ -90,7 +116,9 @@ class RunManager:
     base = Path(deckDir).resolve() if deckDir and Path(deckDir).is_dir() else folder
     deckPath = base / f'.studio_{runId}.xml'
     deckPath.write_text(xml, encoding='utf-8')
+    (folder / 'deck.xml').write_text(xml, encoding='utf-8')   # kept for the results view
     run = Run(runId, name, deckPath, folder / 'run.log', ignoreVersions)
+    run.workingDir = workingDirOf(xml, base)
     with self._lock:
       self._runs[runId] = run
     threading.Thread(target=self._execute, args=(run,), daemon=True).start()
@@ -173,6 +201,54 @@ class RunManager:
       f.seek(offset)
       data = f.read(256 * 1024)
     return {'text': data.decode('utf-8', errors='replace'), 'offset': offset + len(data)}
+
+  def outputs(self, runId):
+    """
+      Files a run wrote into its working directory (plots, printed CSVs, ...), newest first. Only files
+      changed since the run started count, so outputs left by earlier runs of the same deck do not show.
+      @ In, runId, str, run id
+      @ Out, outputs, dict, {'folder', 'files': [{'path', 'name', 'kind', 'size', 'modified'}]} or None
+    """
+    run = self._runs.get(runId)
+    if run is None:
+      return None
+    folder = run.workingDir
+    files = []
+    if folder is not None and folder.is_dir():
+      for path in folder.rglob('*'):
+        if not path.is_file() or path.name.startswith('.'):
+          continue
+        kind = OUTPUT_KINDS.get(path.suffix.lower())
+        if kind is None:
+          continue
+        stat = path.stat()
+        if stat.st_mtime < run.started - 1:
+          continue
+        files.append({'path': path.relative_to(folder).as_posix(), 'name': path.name, 'kind': kind,
+                      'size': stat.st_size, 'modified': stat.st_mtime})
+    # plots first, so a deck that prints one CSV per sample (HistorySet: histories_0..N.csv) cannot
+    # push its plots past the cap; the count is reported so the GUI can say what was left out
+    rank = {'image': 0, 'html': 1, 'pdf': 2, 'table': 3, 'text': 4}
+    numbered = re.compile(r'_\d+\.[^./]+$')    # histories_17.csv: one of a per-sample series, kept last
+    files.sort(key=lambda f: (bool(numbered.search(f['name'])), rank[f['kind']], -f['modified']))
+    total = len(files)
+    return {'folder': str(folder) if folder else None, 'files': files[:MAX_OUTPUTS], 'total': total}
+
+  def outputFile(self, runId, relPath):
+    """
+      One output file of a run, refusing anything outside its working directory.
+      @ In, runId, str, run id
+      @ In, relPath, str, path relative to the working directory
+      @ Out, path, Path or None, the file when it exists inside the working directory
+    """
+    run = self._runs.get(runId)
+    if run is None or run.workingDir is None:
+      return None
+    root = run.workingDir.resolve()
+    path = (root / relPath).resolve()
+    if root != path and root not in path.parents:
+      return None
+    return path if path.is_file() else None
 
 
 if sys.platform == 'win32':   # pragma: no cover - RAVEN's launcher is a bash script

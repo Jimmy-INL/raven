@@ -26,6 +26,11 @@ interface DeckState {
   paletteOpen: boolean
   commandOpen: boolean
   setDeck: (deck: DeckNode, meta?: { name?: string; dir?: string | null }) => void
+  setDeckDir: (dir: string | null) => void
+  needsFolder: boolean          // the deck refers to files by relative path, so it must run from its own folder
+  setNeedsFolder: (v: boolean) => void
+  folderAsk: (() => void) | null  // a run waiting for the deck's folder; called once one is chosen
+  setFolderAsk: (f: (() => void) | null) => void
   commit: (next: DeckNode, select?: string | null) => void
   update: (id: string, fn: (n: DeckNode) => DeckNode) => void
   undo: () => void
@@ -52,6 +57,8 @@ export const useDeck = create<DeckState>((set, get) => ({
   deck: emptyDeck(),
   deckName: 'untitled.xml',
   deckDir: null,
+  needsFolder: false,
+  folderAsk: null,
   loads: 0,
   selected: null,
   mode: 'canvas',
@@ -67,6 +74,9 @@ export const useDeck = create<DeckState>((set, get) => ({
     deck, selected: null, validation: null, layout: {}, past: [...s.past, s.deck].slice(-HISTORY), future: [], loads: s.loads + 1,
     deckName: meta?.name ?? s.deckName, deckDir: meta?.dir !== undefined ? meta.dir : s.deckDir,
   })),
+  setDeckDir: deckDir => set({ deckDir }),
+  setNeedsFolder: needsFolder => set({ needsFolder }),
+  setFolderAsk: folderAsk => set({ folderAsk }),
   commit: (next, select) => {
     const s = get()
     if (next === s.deck) return
