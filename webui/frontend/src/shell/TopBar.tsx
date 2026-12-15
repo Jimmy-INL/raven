@@ -96,7 +96,8 @@ function Brand() {
   return (
     <>
       <button className="flex items-center gap-2 pl-1 pr-2 h-9 rounded-s select-none hover:bg-sunk cursor-pointer" onClick={() => setAbout(true)} aria-label="About RAVEN Studio">
-        <img src="/brand/raven-studio-glyph.svg" width={24} height={24} alt="" className="rounded-[6px] ring-1 ring-line-2" draggable={false} />
+        {/* RAVEN's own raven (doc/misc/RAVEN_Logo.png, as on the VS Code extension), tinted with the theme's ink */}
+        <span aria-hidden className="block w-[30px] h-[23px] bg-ink" style={{ WebkitMaskImage: 'url(/brand/raven-mark-small.png)', maskImage: 'url(/brand/raven-mark-small.png)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center' }} />
         <span className="text-sm font-semibold text-ink" style={{ fontStretch: '86%', letterSpacing: '-0.01em' }}>RAVEN Studio</span>
       </button>
       <AnimatePresence>
@@ -106,8 +107,8 @@ function Brand() {
             <div className="fixed inset-0 z-50 grid place-items-center p-4 pointer-events-none">
             <motion.div role="dialog" aria-label="About RAVEN Studio" className="pointer-events-auto w-[420px] max-w-full rounded-l border border-line bg-panel p-6 text-center shadow-lift"
               initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ type: 'spring', stiffness: 520, damping: 38 }}>
-              <img src="/brand/raven-studio-emblem.svg" width={220} height={220} alt="RAVEN Studio emblem: a robotic raven perched on a workflow wire" className="mx-auto" />
-              <h2 className="mt-4 text-lg font-semibold text-ink">RAVEN Studio</h2>
+              <span role="img" aria-label="RAVEN logo" className="block mx-auto w-[240px] h-[178px] bg-ink" style={{ WebkitMaskImage: 'url(/brand/raven-logo.png)', maskImage: 'url(/brand/raven-logo.png)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center' }} />
+              <h2 className="mt-3 text-[22px] font-medium tracking-[0.34em] text-ink-2 pl-[0.34em]">STUDIO</h2>
               <p className="mt-1 text-sm text-ink-2">Build, run and explore RAVEN decks visually. The deck is built from RAVEN's own input specs, so what you draw is what RAVEN reads.</p>
               <button className="btn-line mt-5" onClick={() => setAbout(false)}>Close</button>
             </motion.div>
