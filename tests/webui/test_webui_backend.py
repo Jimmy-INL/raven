@@ -259,3 +259,25 @@ def testExploreRouteUsesPluginExplorers(tmp_path):
     assert client.post('/api/explore', json={'name': 'm.xml', 'text': '<map>1</map>'}).json() == {'explorer': None}
   finally:
     runscan.configure(ROOT, [Path(p) for p in __import__('webui.backend.examples', fromlist=['x']).pluginRoots()])
+
+
+def testInterfaceCheckReachesRaven(monkeypatch, tmp_path):
+  # the option adds RAVEN's own command-line flag (Driver.py reads "interfaceCheck"); off by default
+  import time
+  probe = tmp_path / 'probe.sh'
+  probe.write_text('#!/bin/bash\necho "ARGS: ${*:2}"\n')
+  probe.chmod(0o755)
+  monkeypatch.setenv('RAVEN_STUDIO_LAUNCHER', str(probe))
+  from webui.backend import runs
+  monkeypatch.setattr(runs, 'RUNS', tmp_path)
+  out = {}
+  for flag in (False, True):
+    run = client.post('/api/runs', json={'xml': '<Simulation/>', 'interfaceCheck': flag}).json()
+    for _ in range(100):
+      status = client.get(f"/api/runs/{run['id']}").json()
+      if status['run']['status'] not in ('queued', 'running'):
+        break
+      time.sleep(0.05)
+    out[flag] = status
+  assert 'interfaceCheck' not in out[False]['log']['text'] and not out[False]['run']['interfaceCheck']
+  assert 'ARGS: interfaceCheck' in out[True]['log']['text'] and out[True]['run']['interfaceCheck']

@@ -59,16 +59,18 @@ RUNS = Path(os.environ.get('RAVEN_STUDIO_RUNS', ROOT / 'webui_runs'))
 
 class Run:
   """ One RAVEN run started from the GUI. """
-  def __init__(self, runId, name, deckPath, logPath, ignoreVersions=False):
+  def __init__(self, runId, name, deckPath, logPath, ignoreVersions=False, interfaceCheck=False):
     """
       @ In, runId, str, unique id
       @ In, name, str, label shown in the GUI
       @ In, deckPath, Path, the input file RAVEN reads
       @ In, logPath, Path, combined stdout/stderr
       @ In, ignoreVersions, bool, optional, skip RAVEN's library version check (RAVEN_IGNORE_VERSIONS)
+      @ In, interfaceCheck, bool, optional, run RAVEN in interfaceCheck mode (codes are not executed)
       @ Out, None
     """
     self.ignoreVersions = ignoreVersions
+    self.interfaceCheck = interfaceCheck
     self.id = runId
     self.name = name
     self.deckPath = deckPath
@@ -88,7 +90,7 @@ class Run:
     end = self.finished or time.time()
     return {'id': self.id, 'name': self.name, 'status': self.status, 'returncode': self.returncode,
             'started': self.started, 'elapsed': round(end - self.started, 1), 'deck': str(self.deckPath),
-            'ignoreVersions': self.ignoreVersions}
+            'ignoreVersions': self.ignoreVersions, 'interfaceCheck': self.interfaceCheck}
 
 
 class RunManager:
@@ -101,13 +103,15 @@ class RunManager:
     self._runs = {}
     self._lock = threading.Lock()
 
-  def start(self, xml, name='deck', deckDir=None, ignoreVersions=False):
+  def start(self, xml, name='deck', deckDir=None, ignoreVersions=False, interfaceCheck=False):
     """
       Write the deck and start RAVEN on it.
       @ In, xml, str, the deck
       @ In, name, str, optional, label
       @ In, deckDir, str, optional, folder the deck's relative paths resolve against
       @ In, ignoreVersions, bool, optional, skip RAVEN's library version check (RAVEN_IGNORE_VERSIONS=1)
+      @ In, interfaceCheck, bool, optional, pass RAVEN's interfaceCheck flag: every code interface writes its
+        inputs, but the external codes are replaced by a no-op, so the run is fast and makes no code outputs
       @ Out, run, Run, the started run
     """
     runId = uuid.uuid4().hex[:10]
@@ -117,7 +121,7 @@ class RunManager:
     deckPath = base / f'.studio_{runId}.xml'
     deckPath.write_text(xml, encoding='utf-8')
     (folder / 'deck.xml').write_text(xml, encoding='utf-8')   # kept for the results view
-    run = Run(runId, name, deckPath, folder / 'run.log', ignoreVersions)
+    run = Run(runId, name, deckPath, folder / 'run.log', ignoreVersions, interfaceCheck)
     run.workingDir = workingDirOf(xml, base)
     with self._lock:
       self._runs[runId] = run
@@ -132,7 +136,7 @@ class RunManager:
     """
     # RAVEN_STUDIO_LAUNCHER: another launcher (tests, or a site wrapper that loads modules first)
     launcher = os.environ.get('RAVEN_STUDIO_LAUNCHER', str(ROOT / 'raven_framework'))
-    command = [*launcher.split(), str(run.deckPath)]
+    command = [*launcher.split(), str(run.deckPath)] + (['interfaceCheck'] if run.interfaceCheck else [])  # RAVEN's own flag (Driver.py)
     env = dict(os.environ)
     env.pop('DISPLAY', None)
     if run.ignoreVersions:

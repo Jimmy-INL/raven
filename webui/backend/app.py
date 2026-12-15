@@ -94,6 +94,7 @@ class RunRequest(BaseModel):
   name: str = 'deck'
   workingDir: str | None = None
   ignoreVersions: bool = False
+  interfaceCheck: bool = False
 
 
 @app.get('/api/schema/blocks')
@@ -273,7 +274,7 @@ def startRun(request: RunRequest):
     @ In, request, RunRequest, the deck and where its relative paths resolve
     @ Out, dict, run summary
   """
-  return RUNS.start(request.xml, request.name, request.workingDir, request.ignoreVersions).summary()
+  return RUNS.start(request.xml, request.name, request.workingDir, request.ignoreVersions, request.interfaceCheck).summary()
 
 
 @app.get('/api/runs')

@@ -49,7 +49,8 @@ export interface Explorer {
   issues: { level: 'ok' | 'warning' | 'error'; message: string; ids: string[] }[]
   spans: Record<string, Span[]>
 }
-export interface RunSummary { id: string; name: string; status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; returncode: number | null; started: number; elapsed: number; deck: string; ignoreVersions?: boolean }
+export interface RunOptions { ignoreVersions?: boolean; interfaceCheck?: boolean }
+export interface RunSummary { id: string; name: string; status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; returncode: number | null; started: number; elapsed: number; deck: string; ignoreVersions?: boolean; interfaceCheck?: boolean }
 
 const specCache = new Map<string, Promise<NodeSpec>>()
 let blocksCache: Promise<Record<string, BlockSummary>> | null = null
@@ -74,8 +75,8 @@ export const api = {
   locateDeck: (name: string, xml: string) => post<{ needsFolder: boolean; folders: string[] }>('/api/decks/locate', { name, xml }),
   deckDirs: (path = '') => get<{ path: string; parent: string | null; dirs: { name: string; path: string; decks: number }[] }>(`/api/decks/dirs?path=${encodeURIComponent(path)}`),
   example: (id: string) => get<{ xml: string; dir: string; name: string }>(`/api/examples/${id}`),
-  startRun: (xml: string, name: string, workingDir?: string | null, ignoreVersions = false) =>
-    post<RunSummary>('/api/runs', { xml, name, workingDir: workingDir ?? null, ignoreVersions }),
+  startRun: (xml: string, name: string, workingDir: string | null, options: RunOptions = {}) =>
+    post<RunSummary>('/api/runs', { xml, name, workingDir, ignoreVersions: !!options.ignoreVersions, interfaceCheck: !!options.interfaceCheck }),
   runs: () => get<RunSummary[]>('/api/runs'),
   run: (id: string, offset: number) => get<{ run: RunSummary; log: { text: string; offset: number } }>(`/api/runs/${id}?offset=${offset}`),
   stopRun: (id: string) => post<{ stopped: boolean }>(`/api/runs/${id}/stop`, {}),

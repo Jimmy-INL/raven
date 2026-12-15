@@ -2,7 +2,7 @@
 // running pulses on the canvas, and its wires flow.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, CircleCheck, CircleStop, Loader, Play, TriangleAlert, XCircle } from 'lucide-react'
+import { Check, CircleCheck, CircleStop, FlaskConical, Loader, Play, TriangleAlert, XCircle } from 'lucide-react'
 import { useDeck } from '../lib/store'
 import { api, type RunSummary } from '../lib/api'
 import { toXML } from '../lib/deck'
@@ -45,10 +45,10 @@ export function useRunner() {
     if (run?.status === 'running') setRunning({ step: steps[steps.length - 1] ?? null, runId: run.id })
   }, [steps, run?.status, run?.id, setRunning])
   const start = async (ignoreVersions = false): Promise<void> => {
-    const { deck, deckName, deckDir, needsFolder, setFolderAsk } = useDeck.getState()
+    const { deck, deckName, deckDir, needsFolder, setFolderAsk, interfaceCheck } = useDeck.getState()
     // a deck that loads files by relative path cannot run from a scratch folder: ask where it lives
     if (needsFolder && !deckDir) { setFolderAsk(() => { void start(ignoreVersions) }); return }
-    const r = await api.startRun(toXML(deck), deckName, deckDir, ignoreVersions)
+    const r = await api.startRun(toXML(deck), deckName, deckDir, { ignoreVersions, interfaceCheck })
     setRuns(rs => [r, ...rs])
     setCurrent(r.id)
   }
@@ -68,6 +68,7 @@ const STATUS = {
 export default function RunMode({ runner }: { runner: Runner }) {
   const deck = useDeck(s => s.deck)
   const deckDir = useDeck(s => s.deckDir)
+  const interfaceCheck = useDeck(s => s.interfaceCheck)
   const sequence = useMemo(() => sequenceOf(deck), [deck])
   const { run, log, steps, runs, setCurrent, current } = runner
   const pre = useRef<HTMLPreElement>(null)
@@ -134,6 +135,7 @@ export default function RunMode({ runner }: { runner: Runner }) {
               <span className="text-ink-2 font-normal tabular-nums">{run.elapsed.toFixed(1)}s</span>
               {run.returncode !== null && run.status !== 'done' && <span className="text-ink-2 font-normal">exit code {run.returncode}</span>}
               {run.ignoreVersions && <span className="chip bg-warn-soft text-warn font-normal" title="Started with RAVEN_IGNORE_VERSIONS=1">version check skipped</span>}
+              {run.interfaceCheck && <span className="chip bg-cherenkov-soft text-cherenkov font-normal" title="Started with RAVEN's interfaceCheck flag: code inputs were written, the codes were not run">interface check</span>}
             </span>
           ) : <span className="text-sm text-ink-2">RAVEN runs the deck {deckDir ? <>from <code className="font-code text-ink">{deckDir}</code></> : 'in a fresh folder'}.</span>}
           {run && (
@@ -148,9 +150,10 @@ export default function RunMode({ runner }: { runner: Runner }) {
           )}
           {view === 'log' && <label className="ml-auto flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} className="accent-[var(--cherenkov)]" />Follow log</label>}
           {view === 'outputs' && <span className="ml-auto" />}
+          <InterfaceCheckSwitch />
           {run?.status === 'running'
             ? <button className="btn-line text-bad" onClick={runner.stop}><CircleStop size={14} aria-hidden />Stop</button>
-            : <button className="btn-primary" onClick={() => runner.start()}><Play size={14} aria-hidden />Run deck</button>}
+            : <button className="btn-primary" onClick={() => runner.start()}><Play size={14} aria-hidden />{interfaceCheck ? 'Check interfaces' : 'Run deck'}</button>}
         </div>
         {libraryProblem && run?.status === 'failed' ? (
           <div className="mx-4 mt-3 rounded-m border border-warn/40 bg-warn-soft px-4 py-3">
@@ -183,5 +186,20 @@ export default function RunMode({ runner }: { runner: Runner }) {
         )}
       </section>
     </div>
+  )
+}
+
+// RAVEN's interfaceCheck: every code interface writes its input files and RAVEN walks all steps, but
+// the external codes are replaced by a no-op. Fast, and catches deck and template mistakes; makes no
+// code outputs, so plots of code results stay empty.
+function InterfaceCheckSwitch() {
+  const on = useDeck(s => s.interfaceCheck)
+  const set = useDeck(s => s.setInterfaceCheck)
+  return (
+    <label className={`flex items-center gap-1.5 h-8 px-2.5 rounded-s border text-xs cursor-pointer select-none ${on ? 'border-cherenkov bg-cherenkov-soft text-cherenkov' : 'border-line text-ink-2 hover:bg-sunk'}`}
+      title="RAVEN's interfaceCheck: code interfaces write their inputs, but the codes are not run. Fast; no code outputs.">
+      <input type="checkbox" className="sr-only" checked={on} onChange={e => set(e.target.checked)} />
+      <FlaskConical size={13} aria-hidden />Interface check
+    </label>
   )
 }

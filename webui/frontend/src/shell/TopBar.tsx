@@ -40,6 +40,7 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
   const canRedo = useDeck(s => s.future.length > 0)
   const deckName = useDeck(s => s.deckName)
   const inputFile = useDeck(s => s.inputFile)
+  const interfaceCheck = useDeck(s => s.interfaceCheck)
   const [validating, setValidating] = useState(false)
   const graph = useGraph()
   const validate = async () => {
@@ -76,8 +77,9 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
           {validation ? (validation.ok ? 'Valid' : `${validation.errors.length} error${validation.errors.length === 1 ? '' : 's'}`) : 'Validate'}
         </button>
         <EnvStatus />
-        <button className="btn-primary" data-action="run" onClick={onRun} disabled={running} title={open ? `${open} things still to finish` : 'Run the deck with RAVEN'}>
-          {running ? <Loader size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}{running ? 'Running' : 'Run'}
+        <button className="btn-primary" data-action="run" onClick={onRun} disabled={running}
+          title={open ? `${open} things still to finish` : interfaceCheck ? "Run RAVEN's interfaceCheck: code inputs are written, the codes are not run" : 'Run the deck with RAVEN'}>
+          {running ? <Loader size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}{running ? 'Running' : interfaceCheck ? 'Check' : 'Run'}
         </button>
       </div>
       <AnimatePresence>{folderAsk && <DeckFolder suggestions={[]} onClose={() => {
