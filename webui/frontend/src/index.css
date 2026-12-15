@@ -98,7 +98,8 @@ code, kbd, .font-code { font-family: var(--font-code); font-feature-settings: 'c
   --xp-cell-ink: #F3F6F8;
 }
 .xp-cell { stroke: var(--panel); stroke-width: 2; transition: opacity .12s, stroke .12s; }
-.xp-cell.xp-dim { opacity: .35; }
+.xp-cell.xp-dim { filter: grayscale(.75) brightness(1.3); }
+:root[data-theme="dark"] .xp-cell.xp-dim { filter: grayscale(.75) brightness(.6); }
 .xp-cell.xp-lit { stroke: var(--cherenkov); stroke-width: 3; opacity: 1; }
 .xp-cell-text { font: 600 10px var(--font-code); fill: #FFFFFF; }
 .xp-cell-text-quiet { fill: var(--ink-2); font-weight: 500; }
@@ -112,3 +113,7 @@ code, kbd, .font-code { font-family: var(--font-code); font-feature-settings: 'c
 .xp-col-sub { font: 400 10px var(--font-ui); fill: var(--ink-3); }
 .cm-editor .xp-mark { background: var(--cherenkov-soft); outline: 1.5px solid var(--cherenkov); border-radius: 2px; }
 .cm-editor .xp-pinned { background: var(--cherenkov-glow); }
+.xp-orbit { fill: none; stroke: var(--cherenkov); stroke-width: 2; stroke-dasharray: 3 2; }
+.xp-wedge { fill: none; stroke: var(--ink); stroke-width: 1.5; opacity: .55; }
+.xp-wedge-key { border: 1.5px solid var(--ink); opacity: .6; }
+.xp-axis-line { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 4 4; opacity: .7; }

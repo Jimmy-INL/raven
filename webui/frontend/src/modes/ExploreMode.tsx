@@ -151,6 +151,9 @@ export default function ExploreMode() {
       if (on.has(c.id) || (c.group && groups.has(c.group)) || c.also?.some(x => on.has(x))) s.add(c.id)
     }
     for (const v of data.views) if (v.kind === 'stack') for (const col of v.columns) if (on.has(col.id)) col.cells.forEach(c => s.add(c.id))
+    // positions equivalent under the core symmetry (its orbit), across every layer of the map
+    const orbits = new Set(all.filter(c => on.has(c.id) && c.orbit).map(c => c.orbit!))
+    for (const c of all) if (c.orbit && orbits.has(c.orbit)) s.add(`orbit:${c.id}`)
     return s
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actives.join('|'), data])
@@ -230,11 +233,27 @@ function GridCard({ v, layerId, setLayer, lit, active, onHover, onPin }: { v: Gr
   const size = 34, gap = 2, pad = 26
   const W = pad + v.cols * size, H = pad + v.rows * size
   const tip = active ? [...v.layers.flatMap(l => l.cells)].find(c => c.id === active || c.group === active) : null
+  const [showSym, setShowSym] = useState(true)
+  const sym = v.symmetry ?? 'full'
+  const n = v.rows, cx = pad + (v.cols * size) / 2, cy = pad + (v.rows * size) / 2, half = (n * size) / 2
+  const orbitSize = tip?.orbit ? base.cells.filter(c => c.orbit === tip.orbit).length : 0
+  // symmetry axes through the centre assembly: mirrors (and diagonals for octant)
+  const axes: [number, number, number, number][] = sym === 'full' ? [] : [
+    ...(sym !== 'quarter' ? [[cx, cy - half, cx, cy + half] as [number, number, number, number]] : []),
+    ...(sym === 'mirror4' || sym === 'octant' ? [[cx - half, cy, cx + half, cy] as [number, number, number, number]] : []),
+    ...(sym === 'octant' ? [[cx - half, cy - half, cx + half, cy + half], [cx - half, cy + half, cx + half, cy - half]] as [number, number, number, number][] : []),
+  ]
+  const wedge = base.cells.filter(c => c.wedge)
   return (
     <article className="rounded-l border border-line bg-panel shadow-1">
       <div className="flex items-center gap-3 px-4 pt-3">
         <h3 className="text-sm font-semibold text-ink">{v.title}</h3>
-        <span className="text-xs text-ink-3">{v.rows} × {v.cols}</span>
+        <span className="text-xs text-ink-3">{v.rows} × {v.cols}{sym !== 'full' ? ` · ${sym} symmetry` : ''}</span>
+        {sym !== 'full' && (
+          <label className="flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer">
+            <input type="checkbox" checked={showSym} onChange={e => setShowSym(e.target.checked)} className="accent-[var(--cherenkov)]" />Show symmetry
+          </label>
+        )}
         {v.layers.length > 1 && (
           <div className="ml-auto flex rounded-s border border-line p-0.5 text-xs" role="tablist" aria-label="Map layer">
             {v.layers.map(l => (
@@ -244,7 +263,8 @@ function GridCard({ v, layerId, setLayer, lit, active, onHover, onPin }: { v: Gr
           </div>
         )}
       </div>
-      <div className="px-4 pt-2 text-xs text-ink-2 h-5">{tip?.tip ?? 'Hover an assembly; click to pin it.'}</div>
+      {v.note && <p className="px-4 pt-1.5 text-xs text-ink-3">{v.note}</p>}
+      <div className="px-4 pt-2 text-xs text-ink-2 h-5">{tip ? `${tip.tip}${orbitSize > 1 ? ` · ${orbitSize} equivalent positions under ${sym} symmetry` : ''}` : 'Hover an assembly; click to pin it.'}</div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[640px] mx-auto block px-4" role="img" aria-label={`${v.title}, ${layer.title}`}>
         {v.colLabels.map((l, c) => l && (
           <text key={`c${c}`} x={pad + c * size + size / 2} y={14} textAnchor="middle" className={`xp-axis ${lit.has(l.id) ? 'xp-axis-lit' : ''}`}
@@ -252,6 +272,8 @@ function GridCard({ v, layerId, setLayer, lit, active, onHover, onPin }: { v: Gr
         {v.rowLabels.map((l, r) => l && (
           <text key={`r${r}`} x={pad - 6} y={pad + r * size + size / 2 + 4} textAnchor="end" className={`xp-axis ${lit.has(l.id) ? 'xp-axis-lit' : ''}`}
             onMouseEnter={() => onHover(l.id)}>{l.text}</text>))}
+        {/* symmetry lines under the cells: visible between and around them, never over a number */}
+        {showSym && axes.map(([x1, y1, x2, y2], k) => <line key={`a${k}`} x1={x1} y1={y1} x2={x2} y2={y2} className="xp-axis-line" pointerEvents="none" />)}
         {/* the core outline under every layer, so a sparse layer (rod banks) keeps its place */}
         {layer !== base && base.cells.map(c => (
           <rect key={`b${c.id}`} x={pad + c.c! * size + gap / 2} y={pad + c.r! * size + gap / 2} width={size - gap} height={size - gap} rx={4}
@@ -267,8 +289,23 @@ function GridCard({ v, layerId, setLayer, lit, active, onHover, onPin }: { v: Gr
             </g>
           )
         })}
+        {/* equivalent positions of the hovered one (its symmetry orbit) */}
+        {base.cells.filter(c => lit.has(`orbit:${c.id}`) && !lit.has(c.id)).map(c => (
+          <rect key={`o${c.id}`} x={pad + c.c! * size + 1} y={pad + c.r! * size + 1} width={size - 2} height={size - 2} rx={5}
+            className="xp-orbit" pointerEvents="none" />))}
+        {showSym && wedge.map(c => (
+          <rect key={`w${c.id}`} x={pad + c.c! * size + gap / 2} y={pad + c.r! * size + gap / 2} width={size - gap} height={size - gap} rx={4}
+            className="xp-wedge" pointerEvents="none" />))}
       </svg>
-      <div className="px-4 pb-4 pt-2"><Legend items={layer.legend} colour={colour} /></div>
+      <div className="px-4 pb-4 pt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5">
+        <Legend items={layer.legend} colour={colour} />
+        {showSym && sym !== 'full' && (
+          <ul className="flex gap-4 text-xs text-ink-2">
+            <li className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-[3px] xp-wedge-key" aria-hidden />{v.note?.startsWith('Unfolded') ? 'Written in the file (wedge)' : 'Symmetry wedge'}</li>
+            <li className="flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-ink-3" aria-hidden />Symmetry lines</li>
+          </ul>
+        )}
+      </div>
     </article>
   )
 }

@@ -28,10 +28,11 @@ export interface EnvCheck {
 }
 // a plugin's input explorer (backend/pluginhooks.py): parts of a drawing, each linked to the input text
 export type Span = [number, number, number]          // 1-based line, first char, end char
-export interface ExplorerCell { id: string; r?: number; c?: number; key: string; text?: string; group?: string; tip?: string; also?: string[] }
+export interface ExplorerCell { id: string; r?: number; c?: number; key: string; text?: string; group?: string; tip?: string; also?: string[]; orbit?: string; wedge?: boolean }
 export interface ExplorerLegend { key: string; label: string }
 export interface GridView {
   id: string; title: string; kind: 'grid'; rows: number; cols: number
+  symmetry?: 'full' | 'half' | 'quarter' | 'mirror4' | 'octant'; note?: string
   colLabels: ({ text: string; id: string } | null)[]; rowLabels: ({ text: string; id: string } | null)[]
   layers: { id: string; title: string; cells: ExplorerCell[]; legend: ExplorerLegend[]; palette?: 'categorical' }[]
 }
