@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import type { DeckNode, ValidationResult } from './types'
 import { emptyDeck, updateNode } from './deck'
 
-export type Mode = 'canvas' | 'outline' | 'xml' | 'run'
+export type Mode = 'canvas' | 'outline' | 'xml' | 'run' | 'explore'
 export type Detail = 'full' | 'essentials' | 'guided'
 export type Theme = 'light' | 'dark'
 
@@ -31,6 +31,8 @@ interface DeckState {
   setNeedsFolder: (v: boolean) => void
   folderAsk: (() => void) | null  // a run waiting for the deck's folder; called once one is chosen
   setFolderAsk: (f: (() => void) | null) => void
+  inputFile: { name: string; text: string } | null   // a plugin input opened in the Explore view (not a RAVEN deck)
+  setInputFile: (f: { name: string; text: string } | null) => void
   commit: (next: DeckNode, select?: string | null) => void
   update: (id: string, fn: (n: DeckNode) => DeckNode) => void
   undo: () => void
@@ -77,6 +79,8 @@ export const useDeck = create<DeckState>((set, get) => ({
   setDeckDir: deckDir => set({ deckDir }),
   setNeedsFolder: needsFolder => set({ needsFolder }),
   setFolderAsk: folderAsk => set({ folderAsk }),
+  inputFile: null,
+  setInputFile: inputFile => set({ inputFile }),
   commit: (next, select) => {
     const s = get()
     if (next === s.deck) return

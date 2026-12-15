@@ -10,6 +10,7 @@ import Canvas from './canvas/Canvas'
 import OutlineMode from './modes/OutlineMode'
 import XmlMode from './modes/XmlMode'
 import RunMode, { useRunner } from './modes/RunMode'
+import ExploreMode from './modes/ExploreMode'
 import ErrorBoundary from './shell/ErrorBoundary'
 
 function useShortcuts() {
@@ -24,6 +25,7 @@ function useShortcuts() {
       if (mod && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo() }
       if (!mod && !typing && ['1', '2', '3', '4'].includes(e.key)) setMode((['canvas', 'outline', 'xml', 'run'] as const)[Number(e.key) - 1])
+      if (!mod && !typing && e.key === '5' && useDeck.getState().inputFile) setMode('explore')
       if (e.key === 'Escape' && !typing) useDeck.getState().select(null)
     }
     window.addEventListener('keydown', onKey)
@@ -56,6 +58,7 @@ export default function App() {
                   {mode === 'outline' && <OutlineMode />}
                   {mode === 'xml' && <XmlMode />}
                   {mode === 'run' && <RunMode runner={runner} />}
+                  {mode === 'explore' && <ExploreMode />}
                 </ErrorBoundary>
               </motion.div>
             </AnimatePresence>

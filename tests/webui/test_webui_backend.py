@@ -236,3 +236,26 @@ def testPluginWithoutMatchingApiIsIgnored(tmp_path):
     p.mkdir()
     (p / 'studio.py').write_text(body)
   assert pluginhooks.load([tmp_path / f'P{i}' for i in range(3)] + [tmp_path / 'missing']) == []
+
+
+def testExploreRouteUsesPluginExplorers(tmp_path):
+  # /api/explore hands a file to the installed plugins; a deck no plugin claims gets None
+  from webui.backend import runscan
+  plugin = tmp_path / 'MapPlugin'
+  plugin.mkdir()
+  (plugin / 'studio.py').write_text(
+    "STUDIO_API = 1\n"
+    "def exploreInput(name, text):\n"
+    "  if not text.startswith('<map>'):\n    return None\n"
+    "  return {'title': 'Map', 'subtitle': '', 'summary': [], 'issues': [], 'spans': {'a': [[1, 5, 6]]},\n"
+    "          'views': [{'id': 'v', 'kind': 'grid', 'title': 'Map', 'rows': 1, 'cols': 1, 'colLabels': [None], 'rowLabels': [None],\n"
+    "                     'layers': [{'id': 'l', 'title': 'L', 'legend': [], 'cells': [{'id': 'a', 'r': 0, 'c': 0, 'key': 'x'}]}]}]}\n")
+  try:
+    runscan.configure(ROOT, [plugin])
+    r = client.post('/api/explore', json={'name': 'm.xml', 'text': '<map>1</map>'}).json()['explorer']
+    assert r['plugin'] == 'MapPlugin' and r['spans'] == {'a': [[1, 5, 6]]}
+    assert client.post('/api/explore', json={'name': 'mc.xml', 'text': GOOD.read_text()}).json() == {'explorer': None}
+    runscan.configure(ROOT, [])
+    assert client.post('/api/explore', json={'name': 'm.xml', 'text': '<map>1</map>'}).json() == {'explorer': None}
+  finally:
+    runscan.configure(ROOT, [Path(p) for p in __import__('webui.backend.examples', fromlist=['x']).pluginRoots()])

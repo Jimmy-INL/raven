@@ -14,7 +14,7 @@ rules are in [DESIGN.md](DESIGN.md); how to run it is in [README.md](README.md).
 | Decks opened from a file | Run from their own folder (found by content, or asked) | `shell/DeckFolder.tsx`, `/api/decks/locate` |
 | Branch | `raven_studio` on origin (Jimmy-INL fork); no PR yet | |
 | Language server (VS Code) | Separate PR #2657, not connected to Studio (on hold by choice) | `~/projects/raven-lsp` |
-| Plugin hooks | Dashboard slots and labels from a plugin's `studio.py`; input explorers **design only** (section 5) | `backend/pluginhooks.py` |
+| Plugin hooks | Dashboard slots and labels, and input explorers (Explore view), from a plugin's `studio.py` (section 5) | `backend/pluginhooks.py`, `modes/ExploreMode.tsx` |
 
 ## 1. Dashboard and Studio: one app, two places to look at results
 
@@ -199,7 +199,16 @@ plugin is not installed, nothing of it appears: its figures are shown as generic
   cache is keyed on the installed hooks, so adding or removing a plugin re-scans.
 - Tests: `testPluginDashboardHooks`, `testPluginWithoutMatchingApiIsIgnored`.
 
-### Next: input explorers (design)
+### Done: input explorers (`exploreInput`, first version)
+- Open file asks the installed plugins (`POST /api/explore`); a file a plugin recognizes opens in
+  the **Explore** view (the tab appears only then) instead of being read as a deck.
+- Left: the file in an editor. Right: the plugin's summary, checks and drawings ('grid' maps with
+  layers, 'stack' axial zones to scale). Hover or click either side; the other lights up. A repeat
+  token (`16*20.955`) lights every part it defines. Edits re-run the plugin (250 ms debounce).
+- Colours: the validated 8-slot categorical set, light and dark (`.xp-root` in `index.css`).
+- Tests: `testExploreRouteUsesPluginExplorers`; browser check driving the editor with `?e2e`.
+
+### Next: more explorers (design)
 Open a plugin's own input (geometry XML, YAML, a code deck) and see what it describes beside the
 editor; hover the drawing to light up the defining line, hover a line to light up the part.
 

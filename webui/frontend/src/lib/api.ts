@@ -26,6 +26,28 @@ export interface EnvCheck {
   fix: string
   fixCommand?: string
 }
+// a plugin's input explorer (backend/pluginhooks.py): parts of a drawing, each linked to the input text
+export type Span = [number, number, number]          // 1-based line, first char, end char
+export interface ExplorerCell { id: string; r?: number; c?: number; key: string; text?: string; group?: string; tip?: string; also?: string[] }
+export interface ExplorerLegend { key: string; label: string }
+export interface GridView {
+  id: string; title: string; kind: 'grid'; rows: number; cols: number
+  colLabels: ({ text: string; id: string } | null)[]; rowLabels: ({ text: string; id: string } | null)[]
+  layers: { id: string; title: string; cells: ExplorerCell[]; legend: ExplorerLegend[]; palette?: 'categorical' }[]
+}
+export interface StackView {
+  id: string; title: string; kind: 'stack'; unit: string
+  planes: { id: string; height: number; tip: string }[]
+  columns: { id: string; title: string; subtitle: string; tag: string; cells: ExplorerCell[]; facts: string[] }[]
+  legend: ExplorerLegend[]
+}
+export interface Explorer {
+  plugin: string; title: string; subtitle: string
+  summary: { label: string; value: string; id: string }[]
+  views: (GridView | StackView)[]
+  issues: { level: 'ok' | 'warning' | 'error'; message: string; ids: string[] }[]
+  spans: Record<string, Span[]>
+}
 export interface RunSummary { id: string; name: string; status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; returncode: number | null; started: number; elapsed: number; deck: string; ignoreVersions?: boolean }
 
 const specCache = new Map<string, Promise<NodeSpec>>()
@@ -47,6 +69,7 @@ export const api = {
   validate: (xml: string, workingDir?: string | null) => post<ValidationResult>('/api/deck/validate', { xml, workingDir: workingDir ?? null }),
   examples: () => get<Example[]>('/api/examples'),
   env: (refresh = false) => get<EnvCheck>(`/api/env${refresh ? '?refresh=true' : ''}`),
+  explore: (name: string, text: string) => post<{ explorer: Explorer | null }>('/api/explore', { name, text }),
   locateDeck: (name: string, xml: string) => post<{ needsFolder: boolean; folders: string[] }>('/api/decks/locate', { name, xml }),
   deckDirs: (path = '') => get<{ path: string; parent: string | null; dirs: { name: string; path: string; decks: number }[] }>(`/api/decks/dirs?path=${encodeURIComponent(path)}`),
   example: (id: string) => get<{ xml: string; dir: string; name: string }>(`/api/examples/${id}`),

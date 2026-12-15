@@ -34,6 +34,7 @@ from pydantic import BaseModel
 
 from . import envcheck
 from . import examples as examplesModule
+from . import pluginhooks as pluginhooksModule
 from . import runscan as runscanModule
 from . import schema as schemaModule
 from .docs import summary, toMarkdown
@@ -226,6 +227,22 @@ def locateDeck(request: Locate):
   """
   needs = examplesModule.needsFolder(request.xml)
   return {'needsFolder': needs, 'folders': examplesModule.locate(request.name, request.xml) if needs else []}
+
+
+class Explore(BaseModel):
+  name: str
+  text: str
+
+
+@app.post('/api/explore')
+def exploreFile(request: Explore):
+  """
+    An installed plugin's explorer for an input file (its geometry beside the text), if any
+    plugin recognizes the file.
+    @ In, request, Explore, file name and content
+    @ Out, dict, {'explorer': {...} or None}
+  """
+  return {'explorer': pluginhooksModule.explore(runscanModule.HOOKS, request.name, request.text)}
 
 
 @app.get('/api/decks/dirs')

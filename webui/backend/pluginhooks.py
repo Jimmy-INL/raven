@@ -25,6 +25,11 @@ A `studio.py` sets `STUDIO_API = 1` and may define any of:
   - classifyPlot(name, kind, settings, animated) -> dict or None: slot and labels of a figure that
     a deck's <Plot> wrote ('cat', 'label', optional 'quantity', 'cycle', 'view', 'note').
   - classifyFile(name, animated) -> str or None: slot of a figure no deck claims, from its name.
+  - exploreInput(name, text) -> dict or None: an input explorer for the plugin's own input files
+    (None for files that are not the plugin's). It returns {title, subtitle, summary, views, issues,
+    spans}; spans maps each drawn part's id to the characters of the input that define it,
+    [[line, firstChar, endChar], ...] with 1-based lines, so Studio links drawing and text both ways.
+    Views are 'grid' (a map of cells in layers) or 'stack' (columns of axial zones to scale).
 A hook that raises is skipped (and reported once), so a broken plugin cannot break the dashboard.
 
   @author: Mohammad Abdo (@Jimmy-INL)
@@ -96,3 +101,18 @@ def load(pluginDirs):
       continue
     hooks.append(PluginHooks(folder.name, module))
   return hooks
+
+
+def explore(hooks, name, text):
+  """
+    The first installed plugin's explorer for a file.
+    @ In, hooks, list, PluginHooks
+    @ In, name, str, file name
+    @ In, text, str, file contents
+    @ Out, result, dict or None, the explorer plus 'plugin' (which plugin drew it)
+  """
+  for hook in hooks:
+    result = hook.call('exploreInput', name, text)
+    if isinstance(result, dict) and result.get('views') is not None:
+      return {**result, 'plugin': hook.name}
+  return None

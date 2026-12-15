@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   BookOpen, ChevronDown, CodeXml, FilePlus2, FolderOpen, GraduationCap, Layers, ListTree, Moon, Network, Play, Redo2, Save,
-  ShieldCheck, SquareTerminal, Sun, Undo2, Loader,
+  ShieldCheck, SquareTerminal, Sun, Undo2, Loader, ScanSearch,
 } from 'lucide-react'
 import { useDeck, type Detail, type Mode } from '../lib/store'
 import { emptyDeck, parseXML, toXML } from '../lib/deck'
@@ -20,6 +20,8 @@ const MODES: { id: Mode; label: string; icon: typeof Network; key: string }[] = 
   { id: 'xml', label: 'XML', icon: CodeXml, key: '3' },
   { id: 'run', label: 'Run', icon: SquareTerminal, key: '4' },
 ]
+// shown only while a plugin input file is open (see modes/ExploreMode.tsx)
+const EXPLORE = { id: 'explore' as Mode, label: 'Explore', icon: ScanSearch, key: '5' }
 const DETAILS: { id: Detail; label: string; icon: typeof Layers; hint: string }[] = [
   { id: 'full', label: 'Full', icon: Layers, hint: 'Every setting RAVEN accepts' },
   { id: 'essentials', label: 'Essentials', icon: ListTree, hint: 'Required and already-set settings' },
@@ -37,6 +39,7 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
   const canUndo = useDeck(s => s.past.length > 0)
   const canRedo = useDeck(s => s.future.length > 0)
   const deckName = useDeck(s => s.deckName)
+  const inputFile = useDeck(s => s.inputFile)
   const [validating, setValidating] = useState(false)
   const graph = useGraph()
   const validate = async () => {
@@ -52,7 +55,7 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
       <DeckMenu name={deckName} />
       <div className="w-px h-6 bg-line mx-1" />
       <nav className="relative flex items-center h-8 p-0.5 rounded-m bg-sunk" aria-label="View">
-        {MODES.map(m => (
+        {(inputFile ? [...MODES, EXPLORE] : MODES).map(m => (
           <button key={m.id} onClick={() => setMode(m.id)} aria-pressed={mode === m.id} title={`${m.label} (${m.key})`}
             className={`relative z-10 flex items-center gap-1.5 h-7 px-2.5 rounded-s text-sm font-medium cursor-pointer transition-colors duration-150 ${mode === m.id ? 'text-ink' : 'text-ink-2 hover:text-ink'}`}>
             {mode === m.id && <motion.span layoutId="mode-pill" className="absolute inset-0 -z-10 rounded-s bg-panel shadow-1" transition={{ type: 'spring', stiffness: 600, damping: 40 }} />}
@@ -142,7 +145,16 @@ function DeckMenu({ name }: { name: string }) {
   const locate = useLocateOnOpen()
   const openFile = async (f: File) => {
     let text: string
-    try { text = await f.text(); setDeck(parseXML(text), { name: f.name, dir: null }) } catch (e) { alert(`${f.name} is not valid XML: ${(e as Error).message}`); return }
+    try { text = await f.text() } catch (e) { alert(`Could not read ${f.name}: ${(e as Error).message}`); return }
+    if (file.current) file.current.value = ''
+    // a plugin's own input (geometry, layout...): show it in Explore; the deck is left as it is
+    const explored = await api.explore(f.name, text).catch(() => ({ explorer: null }))
+    if (explored.explorer) {
+      useDeck.getState().setInputFile({ name: f.name, text })
+      useDeck.getState().setMode('explore')
+      return
+    }
+    try { setDeck(parseXML(text), { name: f.name, dir: null }) } catch (e) { alert(`${f.name} is not valid XML: ${(e as Error).message}`); return }
     // a picked file has no folder; one that loads files by relative path needs it to run
     const r = await locate(f.name, text)
     if (r.needsFolder && r.folders.length !== 1) setFolderAsk(r.folders)
@@ -161,7 +173,7 @@ function DeckMenu({ name }: { name: string }) {
       <button className="btn-quiet font-code text-[13px] text-ink" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
         {name}<ChevronDown size={13} className="text-ink-3" aria-hidden />
       </button>
-      <input ref={file} type="file" accept=".xml" hidden onChange={e => e.target.files?.[0] && openFile(e.target.files[0])} />
+      <input ref={file} type="file" accept=".xml,.yaml,.yml,.inp,.txt" hidden onChange={e => e.target.files?.[0] && openFile(e.target.files[0])} />
       <AnimatePresence>
         {open && (
           <>
