@@ -117,3 +117,14 @@ code, kbd, .font-code { font-family: var(--font-code); font-feature-settings: 'c
 .xp-wedge { fill: none; stroke: var(--ink); stroke-width: 1.5; opacity: .55; }
 .xp-wedge-key { border: 1.5px solid var(--ink); opacity: .6; }
 .xp-axis-line { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 4 4; opacity: .7; }
+
+/* ---- XML preview of the block just added -------------------------------------------------------- */
+.xml-tag { color: var(--cherenkov); }
+.xml-attr { color: var(--b-Optimizers); }
+.xml-value { color: var(--b-OutStreams); }
+.xml-punct { color: var(--ink-3); }
+.xml-text { color: var(--ink); }
+.xml-new { background: var(--cherenkov-soft); margin: 0 -12px; padding: 0 12px; animation: xml-new-fade 2.4s ease-out forwards; }
+@keyframes xml-new-fade { from { background: var(--cherenkov-glow); } to { background: var(--cherenkov-soft); } }
+.xml-blank { display: inline-block; min-width: 22px; padding: 0 4px; margin: 0 1px; border-radius: 3px;
+  background: var(--warn-soft); outline: 1.5px dashed var(--warn); color: var(--warn); text-align: center; }

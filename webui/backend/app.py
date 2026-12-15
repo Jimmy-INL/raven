@@ -111,6 +111,7 @@ def blocks():
                 if entity.split('.', 1)[0] == block}
     summaries = _distinct({name: node.get('summary', '') for name, node in entry['entities'].items()})
     out[block] = {'description': entry['description'], 'entities': sorted(entry['entities']), 'subTyped': subTyped,
+                  'settings': bool(entry.get('settings')),
                   'summaries': summaries,
                   'subSummaries': {entity: _distinct({sub: s['subTypes'][f'{block}.{entity}'][sub].get('summary', '') for sub in subs})
                                    for entity, subs in subTyped.items()}}

@@ -17,8 +17,9 @@ import { useGraph } from '../lib/useGraph'
 import { useSpecs, specKey } from '../lib/specs'
 import { addRef, portsWithRefs, removeEntity, removeRef, resolveWiring, sequenceOf, type Entity, type PortSpec } from '../lib/graph'
 import { autoLayout, feedbackRefs, flowEdge, NODE_W, resolveOverlaps } from '../lib/layout'
-import { look } from '../lib/blocks'
-import { newEntity } from '../lib/create'
+import { look, SETTINGS_BLOCKS } from '../lib/blocks'
+import { newEntity, newSection } from '../lib/create'
+import XmlPreview from './XmlPreview'
 import { EntityNode, nodeHeight, type EntityData } from './EntityNode'
 import { LiveWire, Wire, type WireData } from './Wire'
 import { canvasBridge, useInteraction, type PaletteItem } from './interaction'
@@ -270,6 +271,15 @@ export default function Canvas() {
 
   const place = useCallback(async (item: PaletteItem, at: { x: number; y: number } | null, onto: string | null, link?: { from: Entity; port: PortSpec | null }) => {
     const before = useDeck.getState().deck
+    // a deck section (RunInfo, TestInfo, a variable group) is not a canvas node: add or select it,
+    // edit it in the inspector, see its XML in the preview
+    if (SETTINGS_BLOCKS.includes(item.block)) {
+      const { deck: next, node } = await newSection(before, item.block)
+      if (next !== before) commit(next, node.id)
+      else useDeck.getState().select(node.id)
+      useDeck.getState().setAdded(node.id)
+      return
+    }
     const { deck: added, node } = await newEntity(before, item.block, item.type, item.subType)
     let next = added
     const created: Entity = { id: node.id, block: item.block, type: item.type, name: node.attrs.name, subType: item.subType }
@@ -316,6 +326,7 @@ export default function Canvas() {
       if (dx || dy) flow.setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 350 })
     })
     setLanded(node.id)
+    useDeck.getState().setAdded(node.id)
     setTimeout(() => setLanded(l => (l === node.id ? null : l)), 700)
   }, [graph.byId, ports, positions, moveNode, commit, freeSpot, flow])
 
@@ -403,6 +414,8 @@ export default function Canvas() {
       </AnimatePresence>
 
       {graph.entities.length === 0 && <EmptyCanvas />}
+
+      <XmlPreview />
 
       <div className="absolute left-3 bottom-3 flex items-center gap-1 rounded-m border border-line bg-panel p-1 shadow-2">
         <button className="icon-btn" onClick={() => flow.zoomOut({ duration: 200 })} aria-label="Zoom out"><Minus size={16} /></button>

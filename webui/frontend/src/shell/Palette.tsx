@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useMotionValue, useSpring, useTransform, useVe
 import { ChevronRight, GripVertical, Link2, Search } from 'lucide-react'
 import { useSpecs } from '../lib/specs'
 import { useDeck } from '../lib/store'
-import { look, PALETTE_ORDER, POPULAR, TYPE_HINTS } from '../lib/blocks'
+import { look, PALETTE_ORDER, POPULAR, SETTINGS_BLOCKS, TYPE_HINTS } from '../lib/blocks'
 import { canvasBridge, useInteraction, type PaletteItem } from '../canvas/interaction'
 import { portsFor, resolveWiring, type Entity } from '../lib/graph'
 import { getSpec } from '../lib/specs'
@@ -19,6 +19,13 @@ function useCards(query: string) {
     const groups: { block: string; cards: Card[] }[] = []
     if (!blocks) return groups
     const q = query.trim().toLowerCase()
+    // the deck's own sections first: one card each (RunInfo and TestInfo are singletons; a
+    // VariableGroups card adds one <Group>)
+    const settings: Card[] = SETTINGS_BLOCKS.filter(b => blocks[b]?.settings).map(b => ({
+      block: b, type: b === 'VariableGroups' ? 'Group' : b, summary: look(b).role, popular: false,
+    }))
+    const sHits = settings.filter(c => !q || `${c.block} ${c.type} deck settings ${c.summary}`.toLowerCase().includes(q))
+    if (sHits.length) groups.push({ block: 'Deck settings', cards: sHits })
     for (const block of PALETTE_ORDER) {
       const b = blocks[block]
       if (!b) continue

@@ -33,6 +33,8 @@ interface DeckState {
   setFolderAsk: (f: (() => void) | null) => void
   inputFile: { name: string; text: string } | null   // a plugin input opened in the Explore view (not a RAVEN deck)
   interfaceCheck: boolean      // run RAVEN with its interfaceCheck flag (codes write inputs but are not executed)
+  added: { id: string; at: number } | null   // the node a palette drop just created (the XML preview opens on it)
+  setAdded: (id: string | null) => void
   setInterfaceCheck: (v: boolean) => void
   setInputFile: (f: { name: string; text: string } | null) => void
   commit: (next: DeckNode, select?: string | null) => void
@@ -82,6 +84,8 @@ export const useDeck = create<DeckState>((set, get) => ({
   setNeedsFolder: needsFolder => set({ needsFolder }),
   setFolderAsk: folderAsk => set({ folderAsk }),
   inputFile: null,
+  added: null,
+  setAdded: id => set({ added: id ? { id, at: Date.now() } : null }),
   interfaceCheck: stored<'1' | '0'>('studio.interfaceCheck', '0') === '1',
   setInterfaceCheck: interfaceCheck => { store('studio.interfaceCheck', interfaceCheck ? '1' : '0'); set({ interfaceCheck }) },
   setInputFile: inputFile => set({ inputFile }),

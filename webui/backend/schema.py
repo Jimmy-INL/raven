@@ -151,6 +151,13 @@ def buildSchema():
       except Exception as err:
         schema['errors'].append({'block': block, 'entity': f'{entityType}/{subType}', 'error': f'{type(err).__name__}: {err}'})
     schema['subTypes'][f'{block}.{entityType}'] = subs
+  # sections RAVEN reads by hand (no InputData children): RunInfo, TestInfo, VariableGroups
+  try:
+    from . import settings
+  except ImportError:  # run as a script (python schema.py)
+    import settings
+  for block, node in settings.specs(lambda text: text).items():
+    schema['blocks'][block] = {'description': node['description'], 'entities': {}, 'node': node, 'settings': True}
   return schema
 
 

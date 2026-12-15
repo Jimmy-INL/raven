@@ -281,3 +281,24 @@ def testInterfaceCheckReachesRaven(monkeypatch, tmp_path):
     out[flag] = status
   assert 'interfaceCheck' not in out[False]['log']['text'] and not out[False]['run']['interfaceCheck']
   assert 'ARGS: interfaceCheck' in out[True]['log']['text'] and out[True]['run']['interfaceCheck']
+
+
+def testDeckSectionsHaveFullSpecs():
+  # RunInfo, TestInfo and VariableGroups are not described by RAVEN's InputData specs; Studio
+  # builds them from what RAVEN reads, so the palette and inspector can offer every setting
+  blocks = client.get('/api/schema/blocks').json()
+  assert {b for b, v in blocks.items() if v['settings']} == {'RunInfo', 'TestInfo', 'VariableGroups'}
+  runInfo = client.get('/api/schema/block/RunInfo').json()
+  names = [c['name'] for c in runInfo['children']]
+  source = (ROOT / 'ravenframework' / 'Simulation.py').read_text()
+  body = source[source.find('def __readRunInfo'):]
+  body = body[:body.find('\n  def ', 1)]
+  import re
+  assert set(names) == set(re.findall(r"element\.tag\s*==\s*'(\w+)'", body))       # every tag RAVEN reads
+  assert names[:3] == ['WorkingDir', 'Sequence', 'batchSize']
+  byName = {c['name']: c for c in runInfo['children']}
+  assert byName['WorkingDir']['minOccurs'] == 1 and byName['batchSize']['contentType']['type'] == 'IntegerType'
+  assert 'directory' in byName['WorkingDir']['description']                         # from the user manual
+  group = client.get('/api/schema/block/VariableGroups').json()['children'][0]
+  assert group['name'] == 'Group' and group['attributes'][0]['name'] == 'name' and group['attributes'][0]['required']
+  assert 'classesTested' in [c['name'] for c in client.get('/api/schema/block/TestInfo').json()['children']]

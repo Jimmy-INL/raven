@@ -33,6 +33,7 @@ export interface BlockSummary {
   subTyped: Record<string, string[]>
   summaries: Record<string, string>
   subSummaries: Record<string, Record<string, string>>
+  settings?: boolean    // a deck section (RunInfo, TestInfo, VariableGroups), not a list of entity types
 }
 
 export interface ValidationError {

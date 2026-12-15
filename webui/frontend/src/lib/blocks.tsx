@@ -1,6 +1,6 @@
 // Visual identity of each RAVEN block: hue token, icon, and the plain-language role shown to users.
 import {
-  Database, Dices, FileText, Gauge, LineChart, Box, Sigma, SquareFunction, Table2, Target, Workflow, Settings2,
+  Database, Dices, FileText, Gauge, LineChart, Box, Sigma, SquareFunction, Table2, Target, Workflow, Settings2, ClipboardCheck, ListTree,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -24,6 +24,9 @@ export const BLOCKS: Record<string, BlockLook> = {
   Files: { icon: FileText, hue: 'var(--b-Files)', noun: 'File', role: 'Files a model reads or writes.' },
   Databases: { icon: Database, hue: 'var(--b-Databases)', noun: 'Database', role: 'Data stored on disk (HDF5, NetCDF).' },
   RunInfo: { icon: Settings2, hue: 'var(--b-RunInfo)', noun: 'Run settings', role: 'Working folder, step order, parallel batch size.' },
+  TestInfo: { icon: ClipboardCheck, hue: 'var(--b-RunInfo)', noun: 'Test record', role: 'Regression-test metadata: name, author, what it checks.' },
+  VariableGroups: { icon: ListTree, hue: 'var(--b-RunInfo)', noun: 'Variable group', role: 'A named list of variables, used wherever a variable list is.' },
+  'Deck settings': { icon: Settings2, hue: 'var(--b-RunInfo)', noun: 'Deck settings', role: 'Sections that configure the whole deck.' },
 }
 
 export const look = (block: string): BlockLook => BLOCKS[block] ?? BLOCKS.Functions
@@ -40,6 +43,8 @@ export const POPULAR: Record<string, string[]> = {
 }
 
 // Block order in the palette: the order a study is usually assembled in.
+// sections that configure the whole deck (one RunInfo, one TestInfo, any number of variable groups)
+export const SETTINGS_BLOCKS = ['RunInfo', 'VariableGroups', 'TestInfo']
 export const PALETTE_ORDER = ['Models', 'Distributions', 'Samplers', 'Optimizers', 'DataObjects', 'Steps', 'OutStreams', 'Functions', 'Metrics', 'Files', 'Databases']
 
 // Plain-language fallbacks where RAVEN's spec shares one description across types.

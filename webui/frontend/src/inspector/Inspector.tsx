@@ -20,13 +20,14 @@ export default function Inspector() {
   const graph = useGraph()
   const entity = selected ? graph.byId.get(selected) : undefined
   const ref = selected && !entity ? graph.refs.find(r => r.id === selected) : undefined
+  const section = useSection(selected && !entity && !ref ? selected : null)
   return (
     <aside className="flex flex-col h-full min-h-0 w-[360px] shrink-0 border-l border-line bg-panel" aria-label="Inspector">
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={entity?.id ?? ref?.id ?? 'none'} className="flex flex-col h-full min-h-0"
+        <motion.div key={entity?.id ?? ref?.id ?? section?.node.id ?? 'none'} className="flex flex-col h-full min-h-0"
           initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -6, transition: { duration: 0.08 } }}
           transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
-          {entity ? <EntityPanel entity={entity} /> : ref ? <WirePanel refId={ref.id} /> : <DeckPanel />}
+          {entity ? <EntityPanel entity={entity} /> : ref ? <WirePanel refId={ref.id} /> : section ? <SectionPanel {...section} /> : <DeckPanel />}
         </motion.div>
       </AnimatePresence>
     </aside>
@@ -489,3 +490,60 @@ function RunInfoForm({ node, detail }: { node: DeckNode; detail: Detail }) {
   )
 }
 
+
+// ---- deck sections (RunInfo, TestInfo, a VariableGroups Group): edited from their spec ------------
+const SECTIONS = ['RunInfo', 'TestInfo', 'VariableGroups']
+
+// the selected node, if it is a deck section or a <Group> inside VariableGroups
+function useSection(id: string | null): { node: DeckNode; block: string; spec: NodeSpec } | null {
+  const deck = useDeck(s => s.deck)
+  const sections = useSpecs(s => s.sections)
+  if (!id) return null
+  for (const sec of deck.children) {
+    if (!SECTIONS.includes(sec.tag)) continue
+    const spec = sections[sec.tag]
+    if (!spec) continue
+    if (sec.id === id) return { node: sec, block: sec.tag, spec }
+    const group = sec.tag === 'VariableGroups' ? sec.children.find(c => c.id === id) : undefined
+    const groupSpec = spec.children.find(c => c.name === 'Group')
+    if (group && groupSpec) return { node: group, block: sec.tag, spec: groupSpec }
+  }
+  return null
+}
+
+function SectionPanel({ node, block, spec }: { node: DeckNode; block: string; spec: NodeSpec }) {
+  const detail = useDeck(s => s.detail)
+  const commit = useDeck(s => s.commit)
+  const deck = useDeck(s => s.deck)
+  const l = look(block)
+  const Icon = l.icon
+  const isGroup = node.tag === 'Group'
+  const remove = () => {
+    const children = isGroup
+      ? deck.children.map(c => (c.tag === 'VariableGroups' ? { ...c, children: c.children.filter(g => g.id !== node.id) } : c))
+      : deck.children.filter(c => c.id !== node.id)
+    commit({ ...deck, children }, null)
+  }
+  return (
+    <>
+      <header className="px-4 pt-3.5 pb-3 border-b border-line">
+        <div className="flex items-center gap-2.5">
+          <span className="grid place-items-center w-8 h-8 rounded-s shrink-0" style={{ background: `color-mix(in srgb, ${l.hue} 14%, transparent)`, color: l.hue }}>
+            <Icon size={16} strokeWidth={2.1} aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="font-code text-[15px] font-medium text-ink">{isGroup ? node.attrs.name || 'Group' : block}</div>
+            <div className="text-2xs text-ink-2">{isGroup ? 'VariableGroups / Group' : l.noun}{!isGroup && spec.children.length ? ` · ${spec.children.length} settings` : ''}</div>
+          </div>
+          {block !== 'RunInfo' && (
+            <button className="icon-btn hover:text-bad" onClick={remove} aria-label={`Delete ${isGroup ? node.attrs.name : block}`} title="Delete"><Trash2 size={15} /></button>
+          )}
+        </div>
+        {spec.description && <Doc text={spec.description} summary={spec.summary} />}
+      </header>
+      <div className="flex-1 min-h-0 overflow-auto">
+        <NodeFields node={node} spec={spec} depth={0} detail={detail} entityId={node.id} />
+      </div>
+    </>
+  )
+}

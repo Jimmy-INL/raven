@@ -9,6 +9,7 @@ interface SpecState {
   specs: Record<string, NodeSpec | null>   // null = requested, not arrived (or no spec)
   blocks: Record<string, BlockSummary> | null
   runInfo: NodeSpec | null
+  sections: Record<string, NodeSpec>       // RunInfo, TestInfo, VariableGroups
   load: (block: string, type: string, subType?: string) => void
   loadBlocks: () => void
 }
@@ -19,6 +20,7 @@ export const useSpecs = create<SpecState>((set, get) => ({
   specs: {},
   blocks: null,
   runInfo: null,
+  sections: {},
   load: (block, type, subType) => {
     const key = specKey(block, type, subType)
     if (key in get().specs) return
@@ -33,7 +35,9 @@ export const useSpecs = create<SpecState>((set, get) => ({
   loadBlocks: () => {
     if (get().blocks) return
     api.blocks().then(blocks => set({ blocks })).catch(() => {})
-    api.blockSpec('RunInfo').then(runInfo => set({ runInfo })).catch(() => {})
+    for (const b of ['RunInfo', 'TestInfo', 'VariableGroups']) {
+      api.blockSpec(b).then(spec => set(s => ({ sections: { ...s.sections, [b]: spec }, ...(b === 'RunInfo' ? { runInfo: spec } : {}) }))).catch(() => {})
+    }
   },
 }))
 
