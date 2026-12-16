@@ -9,12 +9,13 @@ import { EditorView, basicSetup } from 'codemirror'
 import { xml } from '@codemirror/lang-xml'
 import { EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
 import { Decoration, type DecorationSet } from '@codemirror/view'
-import { AlertTriangle, CheckCircle2, CircleAlert, Pin, PinOff } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Pause, Pin, PinOff, Play } from 'lucide-react'
 import { useDeck } from '../lib/store'
 import { api, type Explorer, type GridView, type Span, type StackView } from '../lib/api'
+import SvgCard, { partGroups } from './SvgCard'
 
 // ---- editor highlighting --------------------------------------------------------------------------
-const setMarks = StateEffect.define<{ spans: Span[]; pinned: boolean }>()
+const setMarks = StateEffect.define<{ spans: Span[]; related: Span[]; pinned: boolean }>()
 const markField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(deco, tr) {
@@ -24,12 +25,19 @@ const markField = StateField.define<DecorationSet>({
       const doc = tr.state.doc
       const ranges: Range<Decoration>[] = []
       const mark = Decoration.mark({ class: e.value.pinned ? 'xp-mark xp-pinned' : 'xp-mark' })
-      for (const [line, a, b] of e.value.spans) {
-        if (line < 1 || line > doc.lines) continue
-        const l = doc.line(line)
-        const from = Math.min(l.from + a, l.to), to = Math.min(l.from + b, l.to)
-        if (to > from) ranges.push(mark.range(from, to))
+      const soft = Decoration.mark({ class: 'xp-mark-soft' })
+      const strong = new Set(e.value.spans.map(s => s.join(':')))
+      const add = (spans: Span[], deco: Decoration) => {
+        for (const [line, a, b] of spans) {
+          if (line < 1 || line > doc.lines) continue
+          const l = doc.line(line)
+          const from = Math.min(l.from + a, l.to), to = Math.min(l.from + b, l.to)
+          if (to > from) ranges.push(deco.range(from, to))
+        }
       }
+      add(e.value.spans, mark)
+      // the rest of its group (the other tokens that define the same thing), softly
+      add(e.value.related.filter(s => !strong.has(s.join(':'))).slice(0, 400), soft)
       deco = Decoration.set(ranges, true)
     }
     return deco
@@ -63,20 +71,37 @@ export default function ExploreMode() {
   const [hover, setHoverIds] = useState<string[]>([])            // part ids from the drawing or the text
   const setHover = (id: string | null) => setHoverIds(id ? [id] : [])
   const [pinned, setPinned] = useState<string | null>(null)
+  const [step, setStep] = useState<number | null>(null)       // walkthrough step, when stepping
+  const [playing, setPlaying] = useState(false)
   const [layer, setLayer] = useState<Record<string, string>>({})  // view id -> layer id
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const spansRef = useRef<Record<string, Span[]>>({})
   const fromText = useRef(false)
+  const adopted = useRef<string | null>(null)   // the plugin's expanded text, already in the editor
 
   // run the plugin on open and after edits
   useEffect(() => {
     if (!file) return
     let live = true
+    if (adopted.current && file.text === adopted.current) return   // just swapped in the plugin's own text: already explored
     const t = setTimeout(() => {
       api.explore(file.name, file.text).then(r => {
         if (!live) return
-        if (r.explorer) { setData(r.explorer); setFailed(null); spansRef.current = r.explorer.spans }
+        const next = r.explorer
+        if (next && !next.views.length && next.issues.some(i => i.level === 'error')) {
+          // the text does not parse right now (mid-edit): keep the last picture, show why
+          setData(prev => (prev?.views.length ? { ...prev, issues: next.issues } : next))
+          setFailed(next.issues.find(i => i.level === 'error')?.message ?? null)
+        } else if (next) {
+          setData(next); setFailed(null); spansRef.current = next.spans
+          // the plugin works on an expanded text (a deck with its includes inlined): show that, since the spans refer to it
+          const v = view.current
+          if (next.text && v && next.text !== v.state.doc.toString()) {
+            adopted.current = next.text
+            v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: next.text } })
+          }
+        }
         else setFailed('No installed plugin recognizes this file any more (check the root element).')
       }).catch(e => live && setFailed(String((e as Error).message).slice(0, 200)))
     }, 250)
@@ -91,7 +116,7 @@ export default function ExploreMode() {
       state: EditorState.create({
         doc: file.text,
         extensions: [
-          basicSetup, xml(), markField,
+          basicSetup, ...(/\.(xml|i)$/i.test(file.name) ? [xml()] : []), markField,
           EditorView.updateListener.of(u => {
             if (u.docChanged) setFile({ name: file.name, text: u.state.doc.toString() })
             if (u.selectionSet || u.docChanged) {
@@ -120,30 +145,26 @@ export default function ExploreMode() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file?.name])
 
-  const actives = pinned ? [pinned] : hover
+  const steps = data?.steps ?? []
+  const current = step != null ? steps[step] : undefined
+  const actives = current && !hover.length ? current.ids : pinned ? [pinned] : hover
   const active = actives[0] ?? null
-  // light up the active part's text; scroll to it when the hover came from the drawing
-  useEffect(() => {
-    const v = view.current
-    if (!v) return
-    const spans = data ? actives.flatMap(id => data.spans[id] ?? []) : []
-    const effects: StateEffect<unknown>[] = [setMarks.of({ spans, pinned: !!pinned })]
-    if (spans.length && !fromText.current) {
-      const [line, a] = spans[0]
-      if (line <= v.state.doc.lines) effects.push(EditorView.scrollIntoView(v.state.doc.line(line).from + a, { y: 'center' }))
-    }
-    fromText.current = false
-    v.dispatch({ effects })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actives.join('|'), pinned, data])
 
   // ids that light up in the drawing: the active part, its group, and what it links to
+  const svgGroups = useMemo(() => partGroups(data?.views ?? []), [data])
+  useEffect(() => {
+    if (!playing || step == null) return
+    const t = setTimeout(() => (step < steps.length - 1 ? setStep(step + 1) : setPlaying(false)), 4200)
+    return () => clearTimeout(t)
+  }, [playing, step, steps.length])
+  // a new file starts clean: no walkthrough step, no pin or hover left over from the last one
+  useEffect(() => { setStep(null); setPlaying(false); setPinned(null); setHover(null); adopted.current = null }, [file?.name])  // eslint-disable-line react-hooks/exhaustive-deps
   const lit = useMemo(() => {
     const s = new Set<string>()
     if (!actives.length || !data) return s
     const on = new Set(actives)
     actives.forEach(a => s.add(a))
-    const all = data.views.flatMap(v => (v.kind === 'grid' ? v.layers.flatMap(l => l.cells) : v.columns.flatMap(c => c.cells)))
+    const all = data.views.flatMap(v => (v.kind === 'grid' ? v.layers.flatMap(l => l.cells) : v.kind === 'stack' ? v.columns.flatMap(c => c.cells) : []))
     // a hovered cell lights its whole group (every location-23 cell, every cell of bank 4)
     const groups = new Set(all.filter(c => on.has(c.id) && c.group).map(c => c.group!))
     actives.forEach(a => groups.add(a))
@@ -151,12 +172,39 @@ export default function ExploreMode() {
       if (on.has(c.id) || (c.group && groups.has(c.group)) || c.also?.some(x => on.has(x))) s.add(c.id)
     }
     for (const v of data.views) if (v.kind === 'stack') for (const col of v.columns) if (on.has(col.id)) col.cells.forEach(c => s.add(c.id))
+    // plugin-drawn views: the parts of the active part's group (from data-group in their SVG)
+    const litGroups = new Set([...actives, ...actives.map(a => svgGroups.get(a)).filter((g): g is string => !!g)])
+    for (const [part, g] of svgGroups) if (litGroups.has(g) || litGroups.has(part)) s.add(part)
     // positions equivalent under the core symmetry (its orbit), across every layer of the map
     const orbits = new Set(all.filter(c => on.has(c.id) && c.orbit).map(c => c.orbit!))
     for (const c of all) if (c.orbit && orbits.has(c.orbit)) s.add(`orbit:${c.id}`)
     return s
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actives.join('|'), data])
+  }, [actives.join('|'), data, svgGroups])
+
+  // light up the active part's text; scroll to it when the hover came from the drawing
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    const spans = data ? actives.flatMap(id => data.spans[id] ?? []) : []
+    const related = data ? [...lit].flatMap(id => data.spans[id] ?? []) : []
+    // a walkthrough step's card: its lines, softly, and the place to scroll to
+    const stepLines: Span[] = []
+    if (current?.lines && !hover.length) {
+      const [a, b] = current.lines
+      for (let ln = a; ln <= Math.min(b, v.state.doc.lines); ln++) stepLines.push([ln, 0, v.state.doc.line(ln).length])
+    }
+    related.push(...stepLines)
+    const effects: StateEffect<unknown>[] = [setMarks.of({ spans, related, pinned: !!pinned })]
+    const target = spans[0] ?? stepLines[0]
+    if (target && !fromText.current) {
+      const [line, a] = target
+      if (line <= v.state.doc.lines) effects.push(EditorView.scrollIntoView(v.state.doc.line(line).from + a, { y: 'center' }))
+    }
+    fromText.current = false
+    v.dispatch({ effects })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actives.join('|'), pinned, data, lit, step])
 
   if (!file) return <div className="h-full grid place-items-center text-ink-2 text-sm">Open a plugin input file with “Open file…”.</div>
 
@@ -172,7 +220,7 @@ export default function ExploreMode() {
         </div>
         <div ref={host} className="flex-1 min-h-0 overflow-hidden" />
       </section>
-      <section className="flex-1 min-w-0 flex flex-col min-h-0 bg-panel-2" onMouseLeave={() => setHover(null)}>
+      <section className="flex-1 min-w-0 flex flex-col min-h-0 bg-panel-2 relative" onMouseLeave={() => setHover(null)}>
         <header className="px-5 pt-4 pb-3 border-b border-line bg-panel">
           <div className="flex items-baseline gap-3">
             <h2 className="text-[17px] font-semibold text-ink">{data?.title ?? 'Reading the file…'}</h2>
@@ -205,11 +253,25 @@ export default function ExploreMode() {
           )}
           {data?.views.map(v => v.kind === 'grid'
             ? <GridCard key={v.id} v={v} layerId={layer[v.id] ?? v.layers[0]?.id} setLayer={id => setLayer(l => ({ ...l, [v.id]: id }))} {...props} />
-            : <StackCard key={v.id} v={v} {...props} />)}
+            : v.kind === 'svg'
+              ? <SvgCard key={v.id} v={v} layer={current?.view === v.id ? current.layer : undefined} focus={!!pinned || (!!current && !hover.length)} {...props} />
+              : <StackCard key={v.id} v={v} {...props} />)}
           {pinned && (
             <button className="btn-quiet text-xs" onClick={() => setPinned(null)}><PinOff size={13} aria-hidden />Unpin</button>
           )}
         </div>
+        {steps.length > 0 && (
+          <footer className="shrink-0 border-t border-line bg-panel px-4 py-2.5 flex items-center gap-3">
+            <button className="btn-line h-8" disabled={step === 0} onClick={() => { setPlaying(false); setStep(s => (s == null ? 0 : Math.max(0, s - 1))) }} aria-label="Previous step"><ChevronLeft size={14} /></button>
+            <button className="btn-line h-8" disabled={step === steps.length - 1} onClick={() => { setPlaying(false); setStep(s => (s == null ? 0 : Math.min(steps.length - 1, s + 1))) }} aria-label="Next step"><ChevronRight size={14} /></button>
+            <button className="btn-line h-8" onClick={() => { setStep(s => s ?? 0); setPlaying(p => !p) }} aria-pressed={playing}>{playing ? <Pause size={14} /> : <Play size={14} />}{playing ? 'Pause' : 'Walk through'}</button>
+            <p className="min-w-0 flex-1 text-sm text-ink" aria-live="polite">
+              {current ? <><span className="text-ink-3 tabular-nums mr-2">{(step ?? 0) + 1}/{steps.length}</span><b className="font-semibold">{current.title}.</b> <span className="text-ink-2">{current.caption}</span></>
+                : <span className="text-ink-3">{steps.length} steps: press Walk through, or the arrows.</span>}
+            </p>
+            {current && <button className="btn-quiet text-xs" onClick={() => { setStep(null); setPlaying(false) }}>Done</button>}
+          </footer>
+        )}
       </section>
     </div>
   )

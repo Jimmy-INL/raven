@@ -208,6 +208,17 @@ plugin is not installed, nothing of it appears: its figures are shown as generic
 - Colours: the validated 8-slot categorical set, light and dark (`.xp-root` in `index.css`).
 - Tests: `testExploreRouteUsesPluginExplorers`; browser check driving the editor with `?e2e`.
 
+### Done: plugin-drawn views and walkthroughs
+- A view of kind `svg`: the plugin's own drawing, in layers. Parts carry `data-part` (the link id its spans
+  use), `data-group` (lit together), `data-tip`, `data-show` (click switches layer). Studio sanitizes it (no
+  scripts, event attributes, foreign objects or external links) and does the linking, pinning, theming and live
+  re-parse, so a plugin keeps its own look instead of Studio's generic grid.
+- `steps`: a walkthrough (Walk through / Prev / Next, caption, the parts it lights, the layer it shows, the
+  lines of the card it explains).
+- `text`: a plugin that expands the file (a deck with its includes inlined) returns the text its spans refer
+  to, and Studio shows that.
+- Tests: `SvgCard.test.ts` (sanitizer, groups).
+
 ### Next: more explorers (design)
 Open a plugin's own input (geometry XML, YAML, a code deck) and see what it describes beside the
 editor; hover the drawing to light up the defining line, hover a line to light up the part.

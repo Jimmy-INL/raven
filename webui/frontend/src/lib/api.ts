@@ -42,10 +42,21 @@ export interface StackView {
   columns: { id: string; title: string; subtitle: string; tag: string; cells: ExplorerCell[]; facts: string[] }[]
   legend: ExplorerLegend[]
 }
+// a view the plugin draws itself: SVG markup whose parts carry data-part (link id), data-group (lit together),
+// data-tip (hover text) and data-show (click switches to that layer); Studio hosts and links it
+export interface SvgView {
+  id: string; title: string; kind: 'svg'; note?: string
+  layers: { id: string; title: string; svg: string; legend?: { label: string; swatch: string }[] }[]
+  legend?: { label: string; swatch: string }[]
+}
+// a walkthrough step: what to light up, which view layer to show, and why
+export interface ExplorerStep { title: string; caption: string; ids: string[]; view?: string; layer?: string; lines?: [number, number] }
 export interface Explorer {
   plugin: string; title: string; subtitle: string
   summary: { label: string; value: string; id: string }[]
-  views: (GridView | StackView)[]
+  views: (GridView | StackView | SvgView)[]
+  steps?: ExplorerStep[]
+  text?: string           // the text the spans refer to, when the plugin expands the file (a deck with includes inlined)
   issues: { level: 'ok' | 'warning' | 'error'; message: string; ids: string[] }[]
   spans: Record<string, Span[]>
 }

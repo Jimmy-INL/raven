@@ -113,6 +113,7 @@ code, kbd, .font-code { font-family: var(--font-code); font-feature-settings: 'c
 .xp-col-sub { font: 400 10px var(--font-ui); fill: var(--ink-3); }
 .cm-editor .xp-mark { background: var(--cherenkov-soft); outline: 1.5px solid var(--cherenkov); border-radius: 2px; }
 .cm-editor .xp-pinned { background: var(--cherenkov-glow); }
+.cm-editor .xp-mark-soft { background: var(--cherenkov-soft); border-radius: 2px; }
 .xp-orbit { fill: none; stroke: var(--cherenkov); stroke-width: 2; stroke-dasharray: 3 2; }
 .xp-wedge { fill: none; stroke: var(--ink); stroke-width: 1.5; opacity: .55; }
 .xp-wedge-key { border: 1.5px solid var(--ink); opacity: .6; }
@@ -128,3 +129,12 @@ code, kbd, .font-code { font-family: var(--font-code); font-feature-settings: 'c
 @keyframes xml-new-fade { from { background: var(--cherenkov-glow); } to { background: var(--cherenkov-soft); } }
 .xml-blank { display: inline-block; min-width: 22px; padding: 0 4px; margin: 0 1px; border-radius: 3px;
   background: var(--warn-soft); outline: 1.5px dashed var(--warn); color: var(--warn); text-align: center; }
+
+/* plugin-drawn explorer views (SvgCard): the plugin's markup, Studio's linking */
+.xp-svg svg { width: 100%; height: auto; display: block; margin: 0 auto; }
+.xp-svg [data-part], .xp-svg [data-show] { cursor: pointer; transition: opacity .15s, filter .15s; }
+/* only a pin or a walkthrough step dims the rest (plain hover does not), and gently */
+.xp-svg.xp-dimming.xp-focus [data-part]:not(.xp-on) { opacity: .55; }
+/* lit parts glow and keep the plugin's own stroke colour; the hovered one gets the outline */
+.xp-svg [data-part].xp-on { filter: drop-shadow(0 0 2px var(--cherenkov)) drop-shadow(0 0 4px var(--cherenkov-glow)); }
+.xp-svg [data-part].xp-active { stroke: var(--cherenkov) !important; stroke-width: 3px !important; }
