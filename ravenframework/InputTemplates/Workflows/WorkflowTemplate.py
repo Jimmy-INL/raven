@@ -76,7 +76,8 @@ def field(name, label, kind, default=None, help='', required=True, **extra):
     @ In, default, object, optional, value used when the answer is missing
     @ In, help, str, optional, one or two sentences shown with the field
     @ In, required, bool, optional, whether an answer is needed
-    @ In, extra, dict, optional, kind-specific keys (choices, min, max, distributions)
+    @ In, extra, dict, optional, kind-specific keys (choices, min, max, distributions; source: the name
+      of another field whose values a GUI can offer, e.g. the objective among the outputs)
     @ Out, spec, dict, the field
   """
   assert kind in FIELD_KINDS, kind

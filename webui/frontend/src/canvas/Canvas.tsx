@@ -11,7 +11,7 @@ import {
   type OnConnectStartParams, type FinalConnectionState, applyNodeChanges, type InternalNode,
 } from '@xyflow/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { LayoutGrid, Maximize, Minus, Plus, Sparkles } from 'lucide-react'
+import { LayoutGrid, Maximize, Minus, Plus, Sparkles, Wand2 } from 'lucide-react'
 import { useDeck } from '../lib/store'
 import { useGraph } from '../lib/useGraph'
 import { useSpecs, specKey } from '../lib/specs'
@@ -454,7 +454,10 @@ function EmptyCanvas() {
       <div className="text-center max-w-sm">
         <Sparkles className="mx-auto mb-3 text-cher" size={22} aria-hidden />
         <p className="text-md font-semibold text-ink" style={{ fontStretch: '92%' }}>Drag a model onto the canvas to start</p>
-        <p className="mt-1 text-sm text-ink-2">Or open one of RAVEN's guide examples from the deck menu. Drop entities onto each other and RAVEN Studio wires them for you.</p>
+        <p className="mt-1 text-sm text-ink-2">Drop entities onto each other and RAVEN Studio wires them for you. Or start from a complete study, or open one of RAVEN's guide examples from the deck menu.</p>
+        <button className="btn-line pointer-events-auto mt-4" onClick={() => useDeck.getState().setWorkflowsOpen(true)}>
+          <Wand2 size={14} className="text-cher" aria-hidden />Start from a workflow
+        </button>
       </div>
     </div>
   )

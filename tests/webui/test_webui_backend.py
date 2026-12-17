@@ -322,3 +322,33 @@ def testPaletteGroupsFollowTheManual():
   # real types that other types derive from stay
   blocks = client.get('/api/schema/blocks').json()
   assert 'DataSet' in blocks['DataObjects']['entities'] and 'GenericCode' in models['subTyped']['Code']
+
+
+def testWorkflowCatalogAndBuild(tmp_path):
+  """
+    The workflow gallery: every template comes with its form, the model scan reads a module's inputs
+    and outputs from its source, and a built deck is valid RAVEN input (checked by the same validator).
+  """
+  workflows = client.get('/api/workflows').json()
+  ids = [w['id'] for w in workflows]
+  assert ids[0] == 'uncertaintyPropagation' and 'optimization' in ids
+  assert all(w['fields'] and w['title'] and w['category'] for w in workflows)
+  # a model next to the deck: inputs are read from raven, outputs assigned to it
+  (tmp_path / 'model.py').write_text('def run(raven, inputs):\n  raven.y = raven.a * 2 + raven.b\n')
+  (tmp_path / 'helper.py').write_text('def notAModel():\n  pass\n')
+  models = client.get('/api/workflows/models', params={'dir': str(tmp_path)}).json()
+  assert models == [{'file': 'model.py', 'inputs': ['a', 'b'], 'outputs': ['y']}]
+  answers = {'model': 'model.py', 'outputs': ['y'], 'samples': 10,
+             'variables': [{'name': n, 'distribution': 'Uniform', 'params': {'lowerBound': 0, 'upperBound': 1}}
+                           for n in ('a', 'b')]}
+  built = client.post('/api/workflows/uncertaintyPropagation', json={'answers': answers, 'dir': str(tmp_path)}).json()
+  assert built['validation']['ok'], built['validation']['errors']
+  assert built['warnings'] == [] and built['dir'] == str(tmp_path) and built['name'] == 'uncertaintyPropagation.xml'
+  assert 'ModuleToLoad="../model"' in built['xml']
+  # a missing model is a warning, a wrong answer a 422 naming the field, an unknown workflow a 404
+  built = client.post('/api/workflows/uncertaintyPropagation',
+                      json={'answers': dict(answers, model='other.py'), 'dir': str(tmp_path)}).json()
+  assert built['warnings'] and 'other.py' in built['warnings'][0]
+  wrong = client.post('/api/workflows/uncertaintyPropagation', json={'answers': dict(answers, samples=1)})
+  assert wrong.status_code == 422 and wrong.json()['detail']['field'] == 'samples'
+  assert client.post('/api/workflows/nope', json={'answers': {}}).status_code == 404

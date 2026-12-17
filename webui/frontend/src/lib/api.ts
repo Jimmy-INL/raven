@@ -12,6 +12,19 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 export interface Example { id: string; title: string; section: string; description: string; blocks: string[]; entities: number }
+// RAVEN's workflow templates (ravenframework/InputTemplates/Workflows): a gallery card and its form
+export type WorkflowFieldKind = 'model' | 'variables' | 'bounds' | 'constants' | 'names' | 'int' | 'float' | 'text' | 'bool' | 'choice'
+export interface WorkflowField {
+  name: string; label: string; kind: WorkflowFieldKind; default: unknown; help: string; required: boolean
+  choices?: { value: string; label: string }[]; min?: number; max?: number; distributions?: string[]; source?: string
+}
+export interface WorkflowInfo {
+  id: string; title: string; category: string; summary: string; description: string; steps: string[]
+  fields: WorkflowField[]; distributions: Record<string, { name: string; label: string; default: number }[]>
+}
+export interface WorkflowModel { file: string; inputs: string[]; outputs: string[] }
+export interface WorkflowBuilt { xml: string; name: string; dir: string | null; validation: ValidationResult; warnings: string[] }
+export type WorkflowResult = { ok: true; built: WorkflowBuilt } | { ok: false; field: string | null; message: string }
 export interface EnvCheck {
   ok: boolean
   state: 'ok' | 'outdated' | 'missing' | 'error'
@@ -81,6 +94,18 @@ export const api = {
   blockSpec: (block: string) => get<NodeSpec>(`/api/schema/block/${block}`),
   validate: (xml: string, workingDir?: string | null) => post<ValidationResult>('/api/deck/validate', { xml, workingDir: workingDir ?? null }),
   examples: () => get<Example[]>('/api/examples'),
+  workflows: () => get<WorkflowInfo[]>('/api/workflows'),
+  workflowModels: (dir: string) => get<WorkflowModel[]>(`/api/workflows/models?dir=${encodeURIComponent(dir)}`),
+  // a wrong answer comes back as {field, message} (HTTP 422), so the form can mark the field
+  buildWorkflow: async (id: string, answers: Record<string, unknown>, dir: string | null): Promise<WorkflowResult> => {
+    const r = await fetch(`/api/workflows/${encodeURIComponent(id)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers, dir }) })
+    const body = await r.json().catch(() => ({}))
+    if (r.ok) return { ok: true, built: body as WorkflowBuilt }
+    const detail = body?.detail
+    if (detail && typeof detail === 'object') return { ok: false, field: detail.field ?? null, message: detail.message ?? String(detail) }
+    return { ok: false, field: null, message: typeof detail === 'string' ? detail : `${r.status} ${r.statusText}` }
+  },
   env: (refresh = false) => get<EnvCheck>(`/api/env${refresh ? '?refresh=true' : ''}`),
   explore: (name: string, text: string) => post<{ explorer: Explorer | null }>('/api/explore', { name, text }),
   locateDeck: (name: string, xml: string) => post<{ needsFolder: boolean; folders: string[] }>('/api/decks/locate', { name, xml }),

@@ -29,6 +29,8 @@ interface DeckState {
   setDeckDir: (dir: string | null) => void
   needsFolder: boolean          // the deck refers to files by relative path, so it must run from its own folder
   setNeedsFolder: (v: boolean) => void
+  workflowsOpen: boolean        // the workflow gallery (deck menu or empty canvas)
+  setWorkflowsOpen: (v: boolean) => void
   folderAsk: (() => void) | null  // a run waiting for the deck's folder; called once one is chosen
   setFolderAsk: (f: (() => void) | null) => void
   inputFile: { name: string; text: string } | null   // a plugin input opened in the Explore view (not a RAVEN deck)
@@ -64,6 +66,7 @@ export const useDeck = create<DeckState>((set, get) => ({
   deckName: 'untitled.xml',
   deckDir: null,
   needsFolder: false,
+  workflowsOpen: false,
   folderAsk: null,
   loads: 0,
   selected: null,
@@ -82,6 +85,7 @@ export const useDeck = create<DeckState>((set, get) => ({
   })),
   setDeckDir: deckDir => set({ deckDir }),
   setNeedsFolder: needsFolder => set({ needsFolder }),
+  setWorkflowsOpen: workflowsOpen => set({ workflowsOpen }),
   setFolderAsk: folderAsk => set({ folderAsk }),
   inputFile: null,
   added: null,

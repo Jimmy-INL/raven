@@ -4,13 +4,14 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   BookOpen, ChevronDown, CodeXml, FilePlus2, FolderOpen, GraduationCap, Layers, ListTree, Moon, Network, Play, Redo2, Save,
-  ShieldCheck, SquareTerminal, Sun, Undo2, Loader, ScanSearch,
+  ShieldCheck, SquareTerminal, Sun, Undo2, Loader, ScanSearch, Wand2,
 } from 'lucide-react'
 import { useDeck, type Detail, type Mode } from '../lib/store'
 import { emptyDeck, parseXML, toXML } from '../lib/deck'
 import { api } from '../lib/api'
 import { useGraph } from '../lib/useGraph'
 import Examples from './Examples'
+import Workflows from './Workflows'
 import DeckFolder, { useLocateOnOpen } from './DeckFolder'
 import EnvStatus from './EnvStatus'
 
@@ -158,6 +159,7 @@ function DeckMenu({ name }: { name: string }) {
   const setDeck = useDeck(s => s.setDeck)
   const [open, setOpen] = useState(false)
   const [examples, setExamples] = useState(false)
+  const workflowsOpen = useDeck(s => s.workflowsOpen)
   const [folderAsk, setFolderAsk] = useState<string[] | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const locate = useLocateOnOpen()
@@ -200,6 +202,7 @@ function DeckMenu({ name }: { name: string }) {
               initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}
               transition={{ type: 'spring', stiffness: 640, damping: 40 }}>
               <button role="menuitem" className={item} onClick={() => { setDeck(emptyDeck(), { name: 'untitled.xml', dir: null }); useDeck.getState().setNeedsFolder(false); setOpen(false) }}><FilePlus2 size={15} className="text-ink-2" aria-hidden />New deck</button>
+              <button role="menuitem" className={item} onClick={() => { useDeck.getState().setWorkflowsOpen(true); setOpen(false) }}><Wand2 size={15} className="text-ink-2" aria-hidden />New from a workflow…</button>
               <button role="menuitem" className={item} onClick={() => { setExamples(true); setOpen(false) }}><BookOpen size={15} className="text-ink-2" aria-hidden />Open a guide example</button>
               <button role="menuitem" className={item} onClick={() => { file.current?.click(); setOpen(false) }}><FolderOpen size={15} className="text-ink-2" aria-hidden />Open file…</button>
               <div className="h-px bg-line my-1" />
@@ -209,6 +212,7 @@ function DeckMenu({ name }: { name: string }) {
         )}
       </AnimatePresence>
       <AnimatePresence>{examples && <Examples onClose={() => setExamples(false)} />}</AnimatePresence>
+      <AnimatePresence>{workflowsOpen && <Workflows onClose={() => useDeck.getState().setWorkflowsOpen(false)} />}</AnimatePresence>
       <AnimatePresence>{folderAsk && <DeckFolder suggestions={folderAsk} onClose={() => setFolderAsk(null)} />}</AnimatePresence>
     </div>
   )

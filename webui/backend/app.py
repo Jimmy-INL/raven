@@ -38,6 +38,7 @@ from . import pluginhooks as pluginhooksModule
 from . import palette as paletteModule
 from . import runscan as runscanModule
 from . import schema as schemaModule
+from . import workflows as workflowsModule
 from .docs import summary, toMarkdown
 from .runs import RunManager
 from .validate import validateDeck
@@ -224,6 +225,45 @@ def exampleDeck(exampleId: str):
   if deck is None:
     raise HTTPException(404, f'unknown example {exampleId}')
   return deck
+
+
+@app.get('/api/workflows')
+def workflowList():
+  """
+    @ In, None
+    @ Out, list, RAVEN's workflow templates, each with its form
+  """
+  return workflowsModule.catalog()
+
+
+@app.get('/api/workflows/models')
+def workflowModels(dir: str = ''):
+  """
+    @ In, dir, str, the deck folder
+    @ Out, list, Python models in it, with the inputs and outputs read from their source
+  """
+  return workflowsModule.models(dir) if dir else []
+
+
+class WorkflowRequest(BaseModel):
+  """ Answers to a workflow's form, and the folder the deck will live in. """
+  answers: dict
+  dir: str | None = None
+
+
+@app.post('/api/workflows/{workflowId}')
+def workflowBuild(workflowId: str, request: WorkflowRequest):
+  """
+    @ In, workflowId, str, workflow id
+    @ In, request, WorkflowRequest, answers and deck folder
+    @ Out, dict, {'xml', 'name', 'dir', 'validation', 'warnings'}; 422 {'field', 'message'} for a wrong answer
+  """
+  try:
+    return workflowsModule.build(workflowId, request.answers, request.dir)
+  except KeyError as err:
+    raise HTTPException(404, str(err).strip('"\''))
+  except workflowsModule.WorkflowInputError as err:
+    raise HTTPException(422, {'field': err.field, 'message': err.message})
 
 
 class Locate(BaseModel):
