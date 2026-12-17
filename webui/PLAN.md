@@ -239,7 +239,7 @@ Build order: hook + renderer + span linking with a small open example (RAVEN's o
 grid or a Distribution plot) so it is testable without any plugin; then plugin explorers in the
 plugins' repos; then live re-parse.
 
-## 6. Workflow templates: start from a complete study (in progress, branch `studio_workflows`)
+## 6. Workflow templates: start from a complete study (first version done 2026-12-16, branch `studio_workflows`)
 
 The user picks a study from a gallery, answers a short form, and Studio puts the complete deck on the
 canvas as ordinary, editable blocks. No language model: clicks and fields only (decided 2026-12-16).
@@ -260,6 +260,12 @@ the language server and a command line can all use them and rook tests them.
 - Studio: `GET /api/workflows` (catalog and form specs), `POST /api/workflows/{id}` (values -> deck XML,
   validated with the deck validator). Frontend: "New from a workflow" in the deck menu and on the
   empty canvas; gallery by category, then a form, then the deck opens on the canvas with its folder.
+- Done: the six templates with rook tests (`tests/framework/InputTemplates/Workflows`, 8 tests), the three
+  routes, the gallery and generated form (`webui/frontend/src/shell/Workflows.tsx`), a model scan that
+  fills inputs and outputs from the chosen model, and `e2e/workflows.mjs`. A built deck runs from its
+  folder through Studio's run route.
+- Next: genetic algorithm and time-dependent variants, workflows from existing data (CSV), a results
+  preset per workflow in the Results view (e.g. statistics table, surrogate parity plot).
 - Open: should plugins contribute workflows through the plugin hook (e.g. a plugin's own optimization
   study)? Proposed yes, same `STUDIO_API` contract, after the RAVEN set works.
 
