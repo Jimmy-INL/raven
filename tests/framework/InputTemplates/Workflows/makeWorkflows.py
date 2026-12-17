@@ -1,0 +1,63 @@
+# Copyright 2017 Battelle Energy Alliance, LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""
+  Builds one deck per workflow template (ravenframework/InputTemplates/Workflows) for small analytic
+  models, next to this script. The decks are then run by the tests in this folder.
+  The Ishigami function (x1, x2, x3 uniform on [-pi, pi]) is the standard UQ and sensitivity benchmark;
+  its mean is 3.5 and its variance 13.84. The Beale function has its minimum 0 at (3, 0.5).
+  tensor_poly, prod(1 + x_i), is a polynomial the sparse-grid expansion reproduces exactly.
+
+  @author: Mohammad Abdo (@Jimmy-INL)
+"""
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, *[os.pardir] * 4)))
+from ravenframework.InputTemplates import Workflows   # pylint: disable=wrong-import-position
+
+ISHIGAMI = '../../AnalyticModels/ishigami.py'
+UNIFORM_PI = [{'name': f'x{i}', 'distribution': 'Uniform', 'params': {'lowerBound': -math.pi, 'upperBound': math.pi}}
+              for i in (1, 2, 3)]
+
+ANSWERS = {
+  'uncertaintyPropagation': {'model': ISHIGAMI, 'variables': UNIFORM_PI, 'outputs': 'ans', 'samples': 200,
+                             'sampling': 'LHS', 'workingDir': 'UncertaintyPropagation'},
+  'sensitivity': {'model': ISHIGAMI, 'variables': UNIFORM_PI, 'outputs': 'ans', 'samples': 200,
+                  'workingDir': 'Sensitivity'},
+  'designOfExperiments': {'variables': UNIFORM_PI[:2] + [{'name': 'x3', 'distribution': 'Normal',
+                                                          'params': {'mean': 0, 'sigma': 1}}],
+                          'samples': 10, 'workingDir': 'DesignOfExperiments'},
+  'surrogateTraining': {'model': ISHIGAMI, 'variables': UNIFORM_PI, 'outputs': 'ans', 'trainingSamples': 60,
+                        'validationSamples': 20, 'workingDir': 'SurrogateTraining'},
+  # tensor_poly is prod(1 + x_i): with x_i uniform on [-1, 1], a total-degree-3 expansion is exact
+  # (mean 1, variance (4/3)**3 - 1 = 1.370370...), so the score must be perfect
+  'sparseGridCollocation': {'model': '../../AnalyticModels/tensor_poly.py',
+                            'variables': [{'name': f'x{i}', 'distribution': 'Uniform',
+                                           'params': {'lowerBound': -1, 'upperBound': 1}} for i in (1, 2, 3)],
+                            'outputs': 'ans', 'order': 3, 'validationSamples': 20,
+                            'workingDir': 'SparseGridCollocation'},
+  'optimization': {'model': '../../AnalyticModels/optimizing/beale.py',
+                   'variables': [{'name': 'x', 'lower': -4.5, 'upper': 4.5, 'initial': 1.0},
+                                 {'name': 'y', 'lower': -4.5, 'upper': 4.5, 'initial': 1.0}],
+                   'outputs': 'ans', 'objective': 'ans', 'limit': 1000, 'workingDir': 'Optimization'},
+}
+
+if __name__ == '__main__':
+  assert sorted(ANSWERS) == sorted(Workflows.WORKFLOWS), 'every workflow template needs a test deck'
+  for wid, answers in ANSWERS.items():
+    with open(os.path.join(HERE, f'{wid}.xml'), 'w', encoding='utf-8') as out:
+      out.write(Workflows.buildXML(wid, answers))
+    print(f'wrote {wid}.xml')

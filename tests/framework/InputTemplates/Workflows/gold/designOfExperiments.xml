@@ -1,0 +1,82 @@
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>DesignOfExperiments</WorkingDir>
+    <Sequence>sample, writeDesign</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables">x1, x2, x3</Group>
+  </VariableGroups>
+
+  <Models>
+    <Dummy name="passThrough" subType="" />
+  </Models>
+
+  <Distributions>
+    <Uniform name="x1_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+    <Uniform name="x2_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+    <Normal name="x3_dist">
+      <mean>0</mean>
+      <sigma>1</sigma>
+    </Normal>
+  </Distributions>
+
+  <Samplers>
+    <Stratified name="sampler">
+      <samplerInit>
+        <initialSeed>42</initialSeed>
+      </samplerInit>
+      <variable name="x1">
+        <distribution>x1_dist</distribution>
+        <grid type="CDF" construction="equal" steps="10">0 1</grid>
+      </variable>
+      <variable name="x2">
+        <distribution>x2_dist</distribution>
+        <grid type="CDF" construction="equal" steps="10">0 1</grid>
+      </variable>
+      <variable name="x3">
+        <distribution>x3_dist</distribution>
+        <grid type="CDF" construction="equal" steps="10">0 1</grid>
+      </variable>
+    </Stratified>
+  </Samplers>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="Dummy">passThrough</Model>
+      <Sampler class="Samplers" type="Stratified">sampler</Sampler>
+      <Output class="DataObjects" type="PointSet">designData</Output>
+    </MultiRun>
+    <IOStep name="writeDesign">
+      <Input class="DataObjects" type="PointSet">designData</Input>
+      <Output class="OutStreams" type="Print">design</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <PointSet name="designData">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="design">
+      <type>csv</type>
+      <source>designData</source>
+      <what>input</what>
+    </Print>
+  </OutStreams>
+</Simulation>

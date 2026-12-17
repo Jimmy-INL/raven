@@ -1,0 +1,114 @@
+# Copyright 2017 Battelle Energy Alliance, LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""
+  Checks the forms of the workflow templates: the catalog is plain data, answers get their defaults,
+  and a wrong answer is rejected with the name of its field instead of producing a broken deck.
+
+  @author: Mohammad Abdo (@Jimmy-INL)
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, *[os.pardir] * 4)))
+from ravenframework.InputTemplates import Workflows                       # pylint: disable=wrong-import-position
+from ravenframework.InputTemplates.Workflows import WorkflowInputError    # pylint: disable=wrong-import-position
+from ravenframework.InputTemplates.Workflows.WorkflowTemplate import FIELD_KINDS  # pylint: disable=wrong-import-position
+
+results = {'pass': 0, 'fail': 0}
+
+
+def check(condition, message):
+  """
+    @ In, condition, bool, what must hold
+    @ In, message, str, what is checked
+    @ Out, None
+  """
+  results['pass' if condition else 'fail'] += 1
+  if not condition:
+    print('FAILED:', message)
+
+
+def rejects(wid, answers, field):
+  """
+    @ In, wid, str, workflow id
+    @ In, answers, dict, answers
+    @ In, field, str, field that must be named in the error
+    @ Out, None
+  """
+  try:
+    Workflows.build(wid, answers)
+  except WorkflowInputError as err:
+    check(err.field == field, f'{wid}: error names field {err.field}, expected {field} ({err})')
+    return
+  check(False, f'{wid}: {answers} was accepted; expected an error on {field}')
+
+
+UNIFORM = [{'name': 'x', 'distribution': 'Uniform', 'params': {'lowerBound': 0, 'upperBound': 1}}]
+BASE = {'model': 'model.py', 'variables': UNIFORM, 'outputs': ['y']}
+
+# the catalog is plain data (a GUI receives it as JSON) and every field has a known kind
+catalog = Workflows.catalog()
+check(json.loads(json.dumps(catalog)) == catalog, 'catalog is JSON-serializable')
+check([w['id'] for w in catalog] == list(Workflows.WORKFLOWS), 'catalog keeps the gallery order')
+for info in catalog:
+  check(all(f['kind'] in FIELD_KINDS for f in info['fields']), f'{info["id"]}: every field has a known kind')
+  check(all(f['label'] and f['name'] for f in info['fields']), f'{info["id"]}: every field has a name and label')
+  check(bool(info['title'] and info['category'] and info['summary'] and info['steps']), f'{info["id"]}: card text')
+
+# defaults fill unanswered fields
+deck = Workflows.build('uncertaintyPropagation', BASE)
+check(deck.find('Samplers/MonteCarlo/samplerInit/limit').text == '100', 'default number of samples')
+check(deck.find('RunInfo/WorkingDir').text == 'uq', 'default results folder')
+check(deck.find('Models/ExternalModel').get('ModuleToLoad') == '../model', 'model path relative to the results folder')
+lhs = Workflows.build('uncertaintyPropagation', dict(BASE, sampling='LHS', samples=7))
+grid = lhs.find('Samplers/Stratified/variable/grid')
+check(grid is not None and grid.get('steps') == '7' and grid.get('type') == 'CDF', 'LHS is a CDF-stratified grid')
+check(Workflows.build('uncertaintyPropagation', dict(BASE, outputs='y, z')).find('Models/ExternalModel/outputs').text == 'y, z',
+      'outputs given as a comma-separated string')
+
+# wrong answers name their field
+rejects('uncertaintyPropagation', {'variables': UNIFORM, 'outputs': ['y']}, 'model')
+rejects('uncertaintyPropagation', dict(BASE, variables=[]), 'variables')
+rejects('uncertaintyPropagation', dict(BASE, outputs=['2y']), 'outputs')
+rejects('uncertaintyPropagation', dict(BASE, outputs=['y', 'y']), 'outputs')
+rejects('uncertaintyPropagation', dict(BASE, samples=1), 'samples')
+rejects('uncertaintyPropagation', dict(BASE, samples='many'), 'samples')
+rejects('uncertaintyPropagation', dict(BASE, sampling='Sobol'), 'sampling')
+rejects('uncertaintyPropagation', dict(BASE, colour='red'), 'colour')
+rejects('uncertaintyPropagation', dict(BASE, variables=[{'name': 'x', 'distribution': 'Uniform',
+                                                        'params': {'lowerBound': 1, 'upperBound': 0}}]), 'variables')
+rejects('uncertaintyPropagation', dict(BASE, variables=[{'name': 'x', 'distribution': 'Normal',
+                                                        'params': {'mean': 0, 'sigma': 0}}]), 'variables')
+rejects('uncertaintyPropagation', dict(BASE, variables=[{'name': 'x', 'distribution': 'Gumbel'}]), 'variables')
+rejects('sparseGridCollocation', dict(BASE, variables=[{'name': 'x', 'distribution': 'LogNormal'}]), 'variables')
+rejects('surrogateTraining', dict(BASE, surrogate='DeepONet'), 'surrogate')
+OPT = {'model': 'model.py', 'outputs': ['y'], 'objective': 'y',
+       'variables': [{'name': 'x', 'lower': 0, 'upper': 1, 'initial': 0.5}]}
+check(Workflows.build('optimization', OPT).find('Optimizers/GradientDescent/objective').text == 'y', 'objective set')
+rejects('optimization', dict(OPT, objective='z'), 'objective')
+rejects('optimization', dict(OPT, variables=[{'name': 'x', 'lower': 0, 'upper': 1, 'initial': 2}]), 'variables')
+rejects('optimization', dict(OPT, variables=[{'name': 'x', 'lower': 1, 'upper': 0}]), 'variables')
+check(Workflows.build('optimization', dict(OPT, variables=[{'name': 'x', 'lower': 0, 'upper': 4}]))
+      .find("Optimizers/GradientDescent/variable[@name='x']/initial").text == '2', 'initial defaults to the middle')
+
+try:
+  Workflows.get('nope')
+  check(False, 'unknown workflow id accepted')
+except KeyError:
+  check(True, 'unknown workflow id rejected')
+
+print(results)
+sys.exit(results['fail'])

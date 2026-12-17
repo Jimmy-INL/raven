@@ -1,0 +1,55 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the DesignOfExperiments workflow template, filled by DesignOfExperiments.py.
+     The Dummy model passes the sampled inputs through, so the study writes the design without a model.
+     VariableGroups must not share a name with an entity: RAVEN expands group names wherever they appear. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>design</WorkingDir>
+    <Sequence>sample, writeDesign</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables"/>
+  </VariableGroups>
+
+  <Models>
+    <Dummy name="passThrough" subType=""/>
+  </Models>
+
+  <Distributions/>
+
+  <Samplers/>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="Dummy">passThrough</Model>
+      <Sampler class="Samplers" type="MonteCarlo">sampler</Sampler>
+      <Output class="DataObjects" type="PointSet">designData</Output>
+    </MultiRun>
+    <IOStep name="writeDesign">
+      <Input class="DataObjects" type="PointSet">designData</Input>
+      <Output class="OutStreams" type="Print">design</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <PointSet name="designData">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="design">
+      <type>csv</type>
+      <source>designData</source>
+      <what>input</what>
+    </Print>
+  </OutStreams>
+</Simulation>

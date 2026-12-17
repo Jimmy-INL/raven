@@ -1,0 +1,120 @@
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>Sensitivity</WorkingDir>
+    <Sequence>sample, sensitivities, writeSamples</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables">x1, x2, x3</Group>
+    <Group name="outputVariables">ans</Group>
+    <Group name="sensitivityVariables">mean_ans, sigma_ans, sen_ans_x1, sen_ans_x2, sen_ans_x3, nsen_ans_x1, nsen_ans_x2, nsen_ans_x3, pearson_ans_x1, pearson_ans_x2, pearson_ans_x3, spearman_ans_x1, spearman_ans_x2, spearman_ans_x3</Group>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="../../../AnalyticModels/ishigami">
+      <inputs>x1, x2, x3</inputs>
+      <outputs>ans</outputs>
+    </ExternalModel>
+    <PostProcessor name="sensitivityPP" subType="BasicStatistics">
+      <expectedValue prefix="mean">ans</expectedValue>
+      <sigma prefix="sigma">ans</sigma>
+      <sensitivity prefix="sen">
+        <targets>ans</targets>
+        <features>x1, x2, x3</features>
+      </sensitivity>
+      <NormalizedSensitivity prefix="nsen">
+        <targets>ans</targets>
+        <features>x1, x2, x3</features>
+      </NormalizedSensitivity>
+      <pearson prefix="pearson">
+        <targets>ans</targets>
+        <features>x1, x2, x3</features>
+      </pearson>
+      <spearman prefix="spearman">
+        <targets>ans</targets>
+        <features>x1, x2, x3</features>
+      </spearman>
+    </PostProcessor>
+  </Models>
+
+  <Distributions>
+    <Uniform name="x1_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+    <Uniform name="x2_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+    <Uniform name="x3_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+  </Distributions>
+
+  <Samplers>
+    <Stratified name="sampler">
+      <samplerInit>
+        <initialSeed>42</initialSeed>
+      </samplerInit>
+      <variable name="x1">
+        <distribution>x1_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+      <variable name="x2">
+        <distribution>x2_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+      <variable name="x3">
+        <distribution>x3_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+    </Stratified>
+  </Samplers>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Sampler class="Samplers" type="Stratified">sampler</Sampler>
+      <Output class="DataObjects" type="PointSet">samples</Output>
+    </MultiRun>
+    <PostProcess name="sensitivities">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Model class="Models" type="PostProcessor">sensitivityPP</Model>
+      <Output class="DataObjects" type="PointSet">sensitivityData</Output>
+      <Output class="OutStreams" type="Print">sensitivity</Output>
+    </PostProcess>
+    <IOStep name="writeSamples">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Output class="OutStreams" type="Print">samples</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <PointSet name="samples">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="sensitivityData">
+      <Output>sensitivityVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="samples">
+      <type>csv</type>
+      <source>samples</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="sensitivity">
+      <type>csv</type>
+      <source>sensitivityData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

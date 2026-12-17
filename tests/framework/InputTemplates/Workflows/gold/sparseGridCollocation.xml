@@ -1,0 +1,185 @@
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>SparseGridCollocation</WorkingDir>
+    <Sequence>sample, train, surrogateStatistics, validateModel, validateSurrogate, score, writeData</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables">x1, x2, x3</Group>
+    <Group name="outputVariables">ans</Group>
+    <Group name="scoreVariables">r2_validationSurrogate_Output_ans_validationModel_Output_ans, mae_validationSurrogate_Output_ans_validationModel_Output_ans, mse_validationSurrogate_Output_ans_validationModel_Output_ans</Group>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="../../../AnalyticModels/tensor_poly">
+      <inputs>x1, x2, x3</inputs>
+      <outputs>ans</outputs>
+    </ExternalModel>
+    <ROM name="surrogate" subType="GaussPolynomialRom">
+      <Features>x1, x2, x3</Features>
+      <Target>ans</Target>
+      <IndexSet>TotalDegree</IndexSet>
+      <PolynomialOrder>3</PolynomialOrder>
+    </ROM>
+    <PostProcessor name="scorePP" subType="Metric">
+      <Features type="variable">validationModel|Output|ans</Features>
+      <Targets type="variable">validationSurrogate|Output|ans</Targets>
+      <Metric class="Metrics" type="Metric">r2</Metric>
+      <Metric class="Metrics" type="Metric">mae</Metric>
+      <Metric class="Metrics" type="Metric">mse</Metric>
+    </PostProcessor>
+  </Models>
+
+  <Metrics>
+    <Metric name="r2" subType="SKL">
+      <metricType>regression|r2_score</metricType>
+    </Metric>
+    <Metric name="mae" subType="SKL">
+      <metricType>regression|mean_absolute_error</metricType>
+    </Metric>
+    <Metric name="mse" subType="SKL">
+      <metricType>regression|mean_squared_error</metricType>
+    </Metric>
+  </Metrics>
+
+  <Distributions>
+    <Uniform name="x1_dist">
+      <lowerBound>-1</lowerBound>
+      <upperBound>1</upperBound>
+    </Uniform>
+    <Uniform name="x2_dist">
+      <lowerBound>-1</lowerBound>
+      <upperBound>1</upperBound>
+    </Uniform>
+    <Uniform name="x3_dist">
+      <lowerBound>-1</lowerBound>
+      <upperBound>1</upperBound>
+    </Uniform>
+  </Distributions>
+
+  <Samplers>
+    <SparseGridCollocation name="sparseGrid">
+      <variable name="x1">
+        <distribution>x1_dist</distribution>
+      </variable>
+      <variable name="x2">
+        <distribution>x2_dist</distribution>
+      </variable>
+      <variable name="x3">
+        <distribution>x3_dist</distribution>
+      </variable>
+      <ROM class="Models" type="ROM">surrogate</ROM>
+    </SparseGridCollocation>
+    <MonteCarlo name="validationSampler">
+      <samplerInit>
+        <limit>20</limit>
+        <initialSeed>42</initialSeed>
+      </samplerInit>
+      <variable name="x1">
+        <distribution>x1_dist</distribution>
+      </variable>
+      <variable name="x2">
+        <distribution>x2_dist</distribution>
+      </variable>
+      <variable name="x3">
+        <distribution>x3_dist</distribution>
+      </variable>
+    </MonteCarlo>
+  </Samplers>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Sampler class="Samplers" type="SparseGridCollocation">sparseGrid</Sampler>
+      <Output class="DataObjects" type="PointSet">collocationData</Output>
+    </MultiRun>
+    <RomTrainer name="train">
+      <Input class="DataObjects" type="PointSet">collocationData</Input>
+      <Output class="Models" type="ROM">surrogate</Output>
+    </RomTrainer>
+    <IOStep name="surrogateStatistics">
+      <Input class="Models" type="ROM">surrogate</Input>
+      <Output class="DataObjects" type="DataSet">surrogateStatisticsData</Output>
+    </IOStep>
+    <MultiRun name="validateModel">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Sampler class="Samplers" type="MonteCarlo">validationSampler</Sampler>
+      <Output class="DataObjects" type="PointSet">validationModel</Output>
+    </MultiRun>
+    <MultiRun name="validateSurrogate">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ROM">surrogate</Model>
+      <Sampler class="Samplers" type="MonteCarlo">validationSampler</Sampler>
+      <Output class="DataObjects" type="PointSet">validationSurrogate</Output>
+    </MultiRun>
+    <PostProcess name="score">
+      <Input class="DataObjects" type="PointSet">validationModel</Input>
+      <Input class="DataObjects" type="PointSet">validationSurrogate</Input>
+      <Model class="Models" type="PostProcessor">scorePP</Model>
+      <Output class="DataObjects" type="PointSet">scoreData</Output>
+      <Output class="OutStreams" type="Print">score</Output>
+    </PostProcess>
+    <IOStep name="writeData">
+      <Input class="DataObjects" type="PointSet">collocationData</Input>
+      <Input class="DataObjects" type="DataSet">surrogateStatisticsData</Input>
+      <Input class="DataObjects" type="PointSet">validationModel</Input>
+      <Input class="DataObjects" type="PointSet">validationSurrogate</Input>
+      <Output class="OutStreams" type="Print">collocation</Output>
+      <Output class="OutStreams" type="Print">surrogate_statistics</Output>
+      <Output class="OutStreams" type="Print">validation_model</Output>
+      <Output class="OutStreams" type="Print">validation_surrogate</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <PointSet name="collocationData">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <DataSet name="surrogateStatisticsData" />
+    <PointSet name="validationModel">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="validationSurrogate">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="scoreData">
+      <Output>scoreVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="collocation">
+      <type>csv</type>
+      <source>collocationData</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="surrogate_statistics">
+      <type>csv</type>
+      <source>surrogateStatisticsData</source>
+    </Print>
+    <Print name="validation_model">
+      <type>csv</type>
+      <source>validationModel</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="validation_surrogate">
+      <type>csv</type>
+      <source>validationSurrogate</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="score">
+      <type>csv</type>
+      <source>scoreData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

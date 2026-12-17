@@ -1,0 +1,111 @@
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>UncertaintyPropagation</WorkingDir>
+    <Sequence>sample, statistics, writeSamples</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables">x1, x2, x3</Group>
+    <Group name="outputVariables">ans</Group>
+    <Group name="statisticVariables">mean_ans, sigma_ans, vc_ans, skew_ans, kurt_ans, median_ans, percentile_5_ans, percentile_95_ans, min_ans, max_ans</Group>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="../../../AnalyticModels/ishigami">
+      <inputs>x1, x2, x3</inputs>
+      <outputs>ans</outputs>
+    </ExternalModel>
+    <PostProcessor name="statisticsPP" subType="BasicStatistics">
+      <expectedValue prefix="mean">ans</expectedValue>
+      <sigma prefix="sigma">ans</sigma>
+      <variationCoefficient prefix="vc">ans</variationCoefficient>
+      <skewness prefix="skew">ans</skewness>
+      <kurtosis prefix="kurt">ans</kurtosis>
+      <median prefix="median">ans</median>
+      <percentile prefix="percentile">ans</percentile>
+      <minimum prefix="min">ans</minimum>
+      <maximum prefix="max">ans</maximum>
+    </PostProcessor>
+  </Models>
+
+  <Distributions>
+    <Uniform name="x1_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+    <Uniform name="x2_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+    <Uniform name="x3_dist">
+      <lowerBound>-3.141592653589793</lowerBound>
+      <upperBound>3.141592653589793</upperBound>
+    </Uniform>
+  </Distributions>
+
+  <Samplers>
+    <Stratified name="sampler">
+      <samplerInit>
+        <initialSeed>42</initialSeed>
+      </samplerInit>
+      <variable name="x1">
+        <distribution>x1_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+      <variable name="x2">
+        <distribution>x2_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+      <variable name="x3">
+        <distribution>x3_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+    </Stratified>
+  </Samplers>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Sampler class="Samplers" type="Stratified">sampler</Sampler>
+      <Output class="DataObjects" type="PointSet">samples</Output>
+    </MultiRun>
+    <PostProcess name="statistics">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Model class="Models" type="PostProcessor">statisticsPP</Model>
+      <Output class="DataObjects" type="PointSet">statisticsData</Output>
+      <Output class="OutStreams" type="Print">statistics</Output>
+    </PostProcess>
+    <IOStep name="writeSamples">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Output class="OutStreams" type="Print">samples</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <PointSet name="samples">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="statisticsData">
+      <Output>statisticVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="samples">
+      <type>csv</type>
+      <source>samples</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="statistics">
+      <type>csv</type>
+      <source>statisticsData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

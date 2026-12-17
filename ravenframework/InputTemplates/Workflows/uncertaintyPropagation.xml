@@ -1,0 +1,83 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the UncertaintyPropagation workflow template, filled by UncertaintyPropagation.py.
+     VariableGroups must not share a name with an entity: RAVEN expands group names wherever they appear. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>uq</WorkingDir>
+    <Sequence>sample, statistics, writeSamples</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables"/>
+    <Group name="outputVariables"/>
+    <Group name="statisticVariables"/>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="model">
+      <inputs/>
+      <outputs/>
+    </ExternalModel>
+    <PostProcessor name="statisticsPP" subType="BasicStatistics">
+      <expectedValue prefix="mean"/>
+      <sigma prefix="sigma"/>
+      <variationCoefficient prefix="vc"/>
+      <skewness prefix="skew"/>
+      <kurtosis prefix="kurt"/>
+      <median prefix="median"/>
+      <percentile prefix="percentile"/>
+      <minimum prefix="min"/>
+      <maximum prefix="max"/>
+    </PostProcessor>
+  </Models>
+
+  <Distributions/>
+
+  <Samplers/>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Sampler class="Samplers" type="MonteCarlo">sampler</Sampler>
+      <Output class="DataObjects" type="PointSet">samples</Output>
+    </MultiRun>
+    <PostProcess name="statistics">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Model class="Models" type="PostProcessor">statisticsPP</Model>
+      <Output class="DataObjects" type="PointSet">statisticsData</Output>
+      <Output class="OutStreams" type="Print">statistics</Output>
+    </PostProcess>
+    <IOStep name="writeSamples">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Output class="OutStreams" type="Print">samples</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <PointSet name="samples">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="statisticsData">
+      <Output>statisticVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="samples">
+      <type>csv</type>
+      <source>samples</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="statistics">
+      <type>csv</type>
+      <source>statisticsData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

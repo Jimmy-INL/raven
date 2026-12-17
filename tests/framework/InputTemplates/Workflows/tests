@@ -1,0 +1,91 @@
+[Tests]
+  [./Workflows_forms]
+    # the forms: catalog as plain data, defaults, and wrong answers rejected with their field
+    type = RavenPython
+    input = testWorkflowForms.py
+  [../]
+
+  [./Workflows_build]
+    # builds one deck per workflow template (makeWorkflows.py) and compares them with the gold decks
+    type = RavenPython
+    input = makeWorkflows.py
+    [./decks]
+      type = XML
+      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml sparseGridCollocation.xml optimization.xml'
+    [../]
+  [../]
+
+  [./Workflows_uncertaintyPropagation]
+    # Ishigami, 200 Latin hypercube samples: mean 3.31 +/- 0.27 (exact 3.5)
+    type = RavenFramework
+    input = uncertaintyPropagation.xml
+    prereq = Workflows_build
+    [./csv]
+      type = UnorderedCSV
+      output = 'UncertaintyPropagation/statistics.csv UncertaintyPropagation/samples.csv'
+      rel_err = 1e-6
+    [../]
+  [../]
+
+  [./Workflows_sensitivity]
+    # Ishigami: x1 dominates the linear measures; x2 (sin^2) and x3 (interaction only) are near zero
+    type = RavenFramework
+    input = sensitivity.xml
+    prereq = Workflows_build
+    [./csv]
+      type = UnorderedCSV
+      output = 'Sensitivity/sensitivity.csv'
+      rel_err = 1e-6
+      zero_threshold = 1e-9
+    [../]
+  [../]
+
+  [./Workflows_designOfExperiments]
+    type = RavenFramework
+    input = designOfExperiments.xml
+    prereq = Workflows_build
+    [./csv]
+      type = UnorderedCSV
+      output = 'DesignOfExperiments/design.csv'
+      rel_err = 1e-8
+    [../]
+  [../]
+
+  [./Workflows_surrogateTraining]
+    # Gaussian process on 60 Latin hypercube runs of Ishigami; also checks the surrogate is saved
+    type = RavenFramework
+    input = surrogateTraining.xml
+    prereq = Workflows_build
+    output = 'SurrogateTraining/surrogate.pk'
+    [./csv]
+      type = UnorderedCSV
+      output = 'SurrogateTraining/score.csv SurrogateTraining/validation_model.csv'
+      rel_err = 1e-4
+    [../]
+  [../]
+
+  [./Workflows_sparseGridCollocation]
+    # tensor_poly at total degree 3: the expansion is exact (R2 = 1, mean 1, variance 1.370370)
+    type = RavenFramework
+    input = sparseGridCollocation.xml
+    prereq = Workflows_build
+    [./csv]
+      type = UnorderedCSV
+      output = 'SparseGridCollocation/score.csv SparseGridCollocation/collocation.csv'
+      rel_err = 1e-6
+      zero_threshold = 1e-9
+    [../]
+  [../]
+
+  [./Workflows_optimization]
+    # Beale from (1, 1): ends near the minimum 0 at (3, 0.5)
+    type = RavenFramework
+    input = optimization.xml
+    prereq = Workflows_build
+    [./csv]
+      type = UnorderedCSV
+      output = 'Optimization/solution.csv'
+      rel_err = 1e-5
+    [../]
+  [../]
+[]

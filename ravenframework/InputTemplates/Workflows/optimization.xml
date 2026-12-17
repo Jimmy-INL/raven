@@ -1,0 +1,90 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the Optimization workflow template, filled by Optimization.py.
+     VariableGroups must not share a name with an entity: RAVEN expands group names wherever they appear. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>optimization</WorkingDir>
+    <Sequence>optimize, writeSolution</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables"/>
+    <Group name="outputVariables"/>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="model">
+      <inputs/>
+      <outputs/>
+    </ExternalModel>
+  </Models>
+
+  <Distributions/>
+
+  <Optimizers>
+    <GradientDescent name="optimizer">
+      <objective/>
+      <TargetEvaluation class="DataObjects" type="PointSet">evaluations</TargetEvaluation>
+      <samplerInit>
+        <limit>500</limit>
+        <initialSeed>42</initialSeed>
+        <type>min</type>
+        <writeSteps>every</writeSteps>
+      </samplerInit>
+      <gradient>
+        <SPSA/>
+      </gradient>
+      <stepSize>
+        <GradientHistory/>
+      </stepSize>
+      <acceptance>
+        <Strict/>
+      </acceptance>
+      <convergence>
+        <gradient>1e-2</gradient>
+        <persistence>2</persistence>
+      </convergence>
+    </GradientDescent>
+  </Optimizers>
+
+  <Steps>
+    <MultiRun name="optimize">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Optimizer class="Optimizers" type="GradientDescent">optimizer</Optimizer>
+      <SolutionExport class="DataObjects" type="PointSet">solutionData</SolutionExport>
+      <Output class="DataObjects" type="PointSet">evaluations</Output>
+    </MultiRun>
+    <IOStep name="writeSolution">
+      <Input class="DataObjects" type="PointSet">solutionData</Input>
+      <Input class="DataObjects" type="PointSet">evaluations</Input>
+      <Output class="OutStreams" type="Print">solution</Output>
+      <Output class="OutStreams" type="Print">evaluations</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder"/>
+    <PointSet name="evaluations">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="solutionData">
+      <Input>trajID</Input>
+      <Output/>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="solution">
+      <type>csv</type>
+      <source>solutionData</source>
+    </Print>
+    <Print name="evaluations">
+      <type>csv</type>
+      <source>evaluations</source>
+      <what>input, output</what>
+    </Print>
+  </OutStreams>
+</Simulation>

@@ -1,0 +1,92 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the Sensitivity workflow template, filled by Sensitivity.py.
+     VariableGroups must not share a name with an entity: RAVEN expands group names wherever they appear. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>sensitivity</WorkingDir>
+    <Sequence>sample, sensitivities, writeSamples</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables"/>
+    <Group name="outputVariables"/>
+    <Group name="sensitivityVariables"/>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="model">
+      <inputs/>
+      <outputs/>
+    </ExternalModel>
+    <PostProcessor name="sensitivityPP" subType="BasicStatistics">
+      <expectedValue prefix="mean"/>
+      <sigma prefix="sigma"/>
+      <sensitivity prefix="sen">
+        <targets/>
+        <features/>
+      </sensitivity>
+      <NormalizedSensitivity prefix="nsen">
+        <targets/>
+        <features/>
+      </NormalizedSensitivity>
+      <pearson prefix="pearson">
+        <targets/>
+        <features/>
+      </pearson>
+      <spearman prefix="spearman">
+        <targets/>
+        <features/>
+      </spearman>
+    </PostProcessor>
+  </Models>
+
+  <Distributions/>
+
+  <Samplers/>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Sampler class="Samplers" type="MonteCarlo">sampler</Sampler>
+      <Output class="DataObjects" type="PointSet">samples</Output>
+    </MultiRun>
+    <PostProcess name="sensitivities">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Model class="Models" type="PostProcessor">sensitivityPP</Model>
+      <Output class="DataObjects" type="PointSet">sensitivityData</Output>
+      <Output class="OutStreams" type="Print">sensitivity</Output>
+    </PostProcess>
+    <IOStep name="writeSamples">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Output class="OutStreams" type="Print">samples</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <PointSet name="samples">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="sensitivityData">
+      <Output>sensitivityVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="samples">
+      <type>csv</type>
+      <source>samples</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="sensitivity">
+      <type>csv</type>
+      <source>sensitivityData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

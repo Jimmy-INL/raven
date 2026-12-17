@@ -239,6 +239,49 @@ Build order: hook + renderer + span linking with a small open example (RAVEN's o
 grid or a Distribution plot) so it is testable without any plugin; then plugin explorers in the
 plugins' repos; then live re-parse.
 
+## 6. Workflow templates: start from a complete study (in progress, branch `studio_workflows`)
+
+The user picks a study from a gallery, answers a short form, and Studio puts the complete deck on the
+canvas as ordinary, editable blocks. No language model: clicks and fields only (decided 2026-12-16).
+
+Where the templates live (decided 2026-12-16, option B): in RAVEN, as RAVEN input templates, so Studio,
+the language server and a command line can all use them and rook tests them.
+- `ravenframework/InputTemplates/Workflows/`: one `Template` subclass (RAVEN's
+  `InputTemplates/TemplateBaseClass.py`) and one skeleton deck per workflow, plus a registry
+  (`catalog()`, `build(id, values)`). Each template declares its form: fields of kind `model`,
+  `variables` (name + distribution + parameters), `bounds` (for optimizers), `names`, `int`, `float`,
+  `choice`, `bool`, `text`, with defaults and help text.
+- First set, seeded from POEM's analysis types (idaholab/POEM, Apache-2.0, `src/poem/templates/`,
+  `PoemTemplateInterface.py`) and RAVEN's user-guide decks: Monte Carlo UQ with statistics, sensitivity,
+  Latin hypercube design, surrogate (ROM) training with validation, sparse-grid stochastic collocation,
+  optimization (gradient descent). Later: genetic algorithm, time-dependent (HistorySet) variants,
+  calibration (needs BayCal), workflows from existing data (CSV).
+- Each workflow has a rook test that builds it for a small analytic model and runs it.
+- Studio: `GET /api/workflows` (catalog and form specs), `POST /api/workflows/{id}` (values -> deck XML,
+  validated with the deck validator). Frontend: "New from a workflow" in the deck menu and on the
+  empty canvas; gallery by category, then a form, then the deck opens on the canvas with its folder.
+- Open: should plugins contribute workflows through the plugin hook (e.g. a plugin's own optimization
+  study)? Proposed yes, same `STUDIO_API` contract, after the RAVEN set works.
+
+## 7. Plugin input schemas (postponed 2026-12-16)
+
+Some plugins read data files of their own that RAVEN's InputData never sees, so Studio has no schema for
+them and the explorers hard-code their structure. Plan, to pick up later:
+1. The plugin writes an InputData spec for its data file (every node, type, default, attribute and
+   description).
+2. The plugin validates each file against the spec when it reads it, and a test checks that every tag
+   the reader uses is in the spec and the other way round (the sync guard).
+3. The XSD and the manual table are generated from the spec (`InputData.createXSD`), with a check that
+   both are current.
+4. The plugin hands the spec to Studio through the plugin hook: forms, hover help and validation for
+   that file, and the explorer reads its structure from the spec.
+5. Later, the reader itself parses through the spec, so there is one source.
+
+RAVEN's own XSDs drift from InputData too (e.g. `developer_tools/XSDSchemas/Samplers.xsd` last changed in
+2021). PR idaholab/raven#2558 (InputSpec audit and XSD sync tooling, closes #2554 #2555) is open,
+unreviewed and conflicting since 2026-10-05; rebase it first, and reuse its tooling for step 3.
+Plugin-specific details are kept in the plugin's own repository, not here.
+
 ## 4. Later
 
 - Connect Studio to the language server (completion, hover, diagnostics, cross-references)
