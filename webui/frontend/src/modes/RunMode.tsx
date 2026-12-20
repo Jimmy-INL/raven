@@ -5,6 +5,7 @@ import { motion } from 'motion/react'
 import { Check, CircleCheck, CircleStop, FlaskConical, Loader, Play, TriangleAlert, XCircle } from 'lucide-react'
 import { useDeck } from '../lib/store'
 import { api, type RunSummary } from '../lib/api'
+import type { ValidationError } from '../lib/types'
 import { toXML } from '../lib/deck'
 import { sequenceOf } from '../lib/graph'
 import { useInteraction } from '../canvas/interaction'
@@ -17,6 +18,8 @@ export function useRunner() {
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [current, setCurrent] = useState<string | null>(null)
   const [log, setLog] = useState('')
+  // what Validate found when Run was pressed: the run was not started (Run anyway overrides)
+  const [blocked, setBlocked] = useState<ValidationError[] | null>(null)
   const offset = useRef(0)
   const setRunning = useInteraction(s => s.setRunning)
   useEffect(() => { api.runs().then(setRuns).catch(() => {}) }, [])
@@ -44,15 +47,26 @@ export function useRunner() {
   useEffect(() => {
     if (run?.status === 'running') setRunning({ step: steps[steps.length - 1] ?? null, runId: run.id })
   }, [steps, run?.status, run?.id, setRunning])
-  const start = async (ignoreVersions = false): Promise<void> => {
-    const { deck, deckName, deckDir, needsFolder, setFolderAsk, interfaceCheck } = useDeck.getState()
+  const start = async (ignoreVersions = false, force = false): Promise<void> => {
+    const { deck, deckName, deckDir, needsFolder, setFolderAsk, interfaceCheck, setValidation } = useDeck.getState()
     // a deck that loads files by relative path cannot run from a scratch folder: ask where it lives
-    if (needsFolder && !deckDir) { setFolderAsk(() => { void start(ignoreVersions) }); return }
-    const r = await api.startRun(toXML(deck), deckName, deckDir, { ignoreVersions, interfaceCheck })
+    if (needsFolder && !deckDir) { setFolderAsk(() => { void start(ignoreVersions, force) }); return }
+    const xml = toXML(deck)
+    // validate first (the specs, and the Python models against their source): a deck Validate faults
+    // would stop RAVEN mid-run, so say so before starting it
+    if (!force) {
+      try {
+        const v = await api.validate(xml, deckDir)
+        setValidation(v)
+        if (!v.ok) { setBlocked(v.errors); return }
+      } catch { /* the validator is unreachable: let RAVEN be the judge */ }
+    }
+    setBlocked(null)
+    const r = await api.startRun(xml, deckName, deckDir, { ignoreVersions, interfaceCheck })
     setRuns(rs => [r, ...rs])
     setCurrent(r.id)
   }
-  return { runs, run, current, setCurrent, log, steps, start, stop: () => current && api.stopRun(current) }
+  return { runs, run, current, setCurrent, log, steps, start, blocked, stop: () => current && api.stopRun(current) }
 }
 
 type Runner = ReturnType<typeof useRunner>
@@ -155,7 +169,20 @@ export default function RunMode({ runner }: { runner: Runner }) {
             ? <button className="btn-line text-bad" onClick={runner.stop}><CircleStop size={14} aria-hidden />Stop</button>
             : <button className="btn-primary" onClick={() => runner.start()}><Play size={14} aria-hidden />{interfaceCheck ? 'Check interfaces' : 'Run deck'}</button>}
         </div>
-        {libraryProblem && run?.status === 'failed' ? (
+        {runner.blocked ? (
+          <div className="mx-4 mt-3 rounded-m border border-bad/30 bg-bad-soft px-4 py-3" role="alert">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-bad"><TriangleAlert size={14} aria-hidden />
+              Not started: Validate found {runner.blocked.length} problem{runner.blocked.length === 1 ? '' : 's'} RAVEN would stop on</p>
+            <ul className="mt-2 space-y-1">
+              {runner.blocked.slice(0, 8).map((e, i) => (
+                <li key={i} className="text-xs text-ink"><span className="font-code text-ink-2">{e.path}</span> {e.message}</li>
+              ))}
+              {runner.blocked.length > 8 && <li className="text-xs text-ink-2">and {runner.blocked.length - 8} more, marked on the canvas.</li>}
+            </ul>
+            <p className="mt-2 text-xs text-ink-2">Fix them and press Run again; they are also marked on the canvas.</p>
+            <button className="btn-line mt-2" onClick={() => runner.start(false, true)}><Play size={14} aria-hidden />Run anyway</button>
+          </div>
+        ) : libraryProblem && run?.status === 'failed' ? (
           <div className="mx-4 mt-3 rounded-m border border-warn/40 bg-warn-soft px-4 py-3">
             <p className="flex items-center gap-1.5 text-sm font-medium text-ink"><TriangleAlert size={14} className="text-warn" aria-hidden />RAVEN did not start: this Python environment has older library versions than this RAVEN requires</p>
             <p className="mt-1 text-xs text-ink-2 max-w-[80ch]">
