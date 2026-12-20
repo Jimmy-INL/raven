@@ -118,6 +118,22 @@ rejects('geneticAlgorithm', dict(GA, objectives=['y', 'z'], goals='min, max, min
 rejects('geneticAlgorithm', dict(GA, goals='lowest'), 'goals')
 rejects('geneticAlgorithm', dict(GA, populationSize=2), 'populationSize')
 
+BO = dict(GA, objective='y', initialSamples=6, limit=12)
+del BO['objectives']
+bo = Workflows.build('bayesianOptimization', BO)
+check(bo.find('Optimizers/BayesianOptimizer/Acquisition/ExpectedImprovement') is not None,
+      'expected improvement is the default acquisition')
+check(all(g.get('steps') == '6' for g in bo.findall('Samplers/Stratified/variable/grid')),
+      'initial design: one Latin hypercube stratum per initial sample')
+check(bo.find("Models/ROM[@name='surrogate']/Target").text == 'y', 'the Gaussian process models the objective')
+check(bo.find("Models/PostProcessor[@name='bestRun']/criterion").text == 'min'
+      and bo.find('Steps/PostProcess/Input').text == 'evaluations', 'best.csv is the best model run')
+check(Workflows.build('bayesianOptimization', dict(BO, goal='max', acquisition='LowerConfidenceBound'))
+      .find('Optimizers/BayesianOptimizer/Acquisition/LowerConfidenceBound') is not None, 'acquisition choice')
+rejects('bayesianOptimization', dict(BO, objective='w'), 'objective')
+rejects('bayesianOptimization', dict(BO, acquisition='Thompson'), 'acquisition')
+rejects('bayesianOptimization', dict(BO, initialSamples=1), 'initialSamples')
+
 try:
   Workflows.get('nope')
   check(False, 'unknown workflow id accepted')

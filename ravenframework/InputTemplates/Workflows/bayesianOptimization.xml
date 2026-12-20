@@ -1,0 +1,130 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the BayesianOptimization workflow template, filled by BayesianOptimization.py.
+     VariableGroups must not share a name with an entity: RAVEN expands group names wherever they appear. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>bayesianOptimization</WorkingDir>
+    <Sequence>optimize, best, writeSolution</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables"/>
+    <Group name="outputVariables"/>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="model">
+      <inputs/>
+      <outputs/>
+    </ExternalModel>
+    <!-- the surrogate the optimizer refits after every run: a Gaussian process, smooth (RBF) plus rough (Matern) -->
+    <ROM name="surrogate" subType="GaussianProcessRegressor">
+      <Features/>
+      <Target/>
+      <alpha>1e-8</alpha>
+      <n_restarts_optimizer>5</n_restarts_optimizer>
+      <normalize_y>True</normalize_y>
+      <random_state>42</random_state>
+      <kernel>Custom</kernel>
+      <custom_kernel>(Constant*RBF)+(Constant*Matern)</custom_kernel>
+      <multioutput>False</multioutput>
+    </ROM>
+    <!-- the best model run. Not the optimizer's "final" row: BayesianOptimizer writes the Gaussian
+         process's mean there in place of the model's value -->
+    <PostProcessor name="bestRun" subType="SampleSelector">
+      <target/>
+      <criterion>min</criterion>
+    </PostProcessor>
+  </Models>
+
+  <Distributions/>
+
+  <Samplers>
+    <Stratified name="initialDesign">
+      <samplerInit>
+        <initialSeed>42</initialSeed>
+      </samplerInit>
+    </Stratified>
+  </Samplers>
+
+  <Optimizers>
+    <BayesianOptimizer name="optimizer">
+      <objective/>
+      <TargetEvaluation class="DataObjects" type="PointSet">evaluations</TargetEvaluation>
+      <samplerInit>
+        <limit>30</limit>
+        <initialSeed>42</initialSeed>
+        <writeSteps>every</writeSteps>
+        <type>min</type>
+      </samplerInit>
+      <Sampler class="Samplers" type="Stratified">initialDesign</Sampler>
+      <ROM class="Models" type="ROM">surrogate</ROM>
+      <ModelSelection>
+        <Duration>1</Duration>
+        <Method>Internal</Method>
+      </ModelSelection>
+      <convergence>
+        <acquisition>1e-3</acquisition>
+        <persistence>3</persistence>
+      </convergence>
+      <Acquisition/>
+    </BayesianOptimizer>
+  </Optimizers>
+
+  <Steps>
+    <MultiRun name="optimize">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Optimizer class="Optimizers" type="BayesianOptimizer">optimizer</Optimizer>
+      <SolutionExport class="DataObjects" type="PointSet">solutionData</SolutionExport>
+      <Output class="DataObjects" type="PointSet">evaluations</Output>
+    </MultiRun>
+    <PostProcess name="best">
+      <Input class="DataObjects" type="PointSet">evaluations</Input>
+      <Model class="Models" type="PostProcessor">bestRun</Model>
+      <Output class="DataObjects" type="PointSet">bestPoint</Output>
+    </PostProcess>
+    <IOStep name="writeSolution">
+      <Input class="DataObjects" type="PointSet">solutionData</Input>
+      <Input class="DataObjects" type="PointSet">evaluations</Input>
+      <Input class="DataObjects" type="PointSet">bestPoint</Input>
+      <Output class="OutStreams" type="Print">solution</Output>
+      <Output class="OutStreams" type="Print">evaluations</Output>
+      <Output class="OutStreams" type="Print">best</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder"/>
+    <PointSet name="evaluations">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="solutionData">
+      <Input>trajID</Input>
+      <Output/>
+    </PointSet>
+    <PointSet name="bestPoint">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="solution">
+      <type>csv</type>
+      <source>solutionData</source>
+    </Print>
+    <Print name="evaluations">
+      <type>csv</type>
+      <source>evaluations</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="best">
+      <type>csv</type>
+      <source>bestPoint</source>
+      <what>input, output</what>
+    </Print>
+  </OutStreams>
+</Simulation>

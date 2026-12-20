@@ -28,10 +28,12 @@ from .SurrogateTraining import SurrogateTraining
 from .SparseGridCollocation import SparseGridCollocation
 from .Optimization import Optimization
 from .GeneticAlgorithm import GeneticAlgorithm
+from .BayesianOptimization import BayesianOptimization
 
 # gallery order
 WORKFLOWS = {cls.wid: cls for cls in (UncertaintyPropagation, Sensitivity, DesignOfExperiments,
-                                      SurrogateTraining, SparseGridCollocation, Optimization, GeneticAlgorithm)}
+                                      SurrogateTraining, SparseGridCollocation, Optimization, GeneticAlgorithm,
+                                      BayesianOptimization)}
 
 
 def catalog():

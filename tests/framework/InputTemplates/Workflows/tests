@@ -11,7 +11,7 @@
     input = makeWorkflows.py
     [./decks]
       type = XML
-      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml geneticAlgorithmPareto.xml'
+      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml bayesianOptimization.xml geneticAlgorithmPareto.xml'
     [../]
   [../]
 
@@ -112,6 +112,20 @@
       output = 'GeneticAlgorithmPareto/solution.csv'
       rel_err = 1e-5
       zero_threshold = 1e-9
+    [../]
+  [../]
+  [./Workflows_bayesianOptimization]
+    # Matyas (minimum 0 at the origin): 10 Latin hypercube runs, then expected improvement converges
+    # within 0.01 of the origin. The path depends on the platform (RAVEN's own Bayesian tests keep
+    # linux/mac/windows path golds), so only the best run is compared, with their tolerances.
+    type = RavenFramework
+    input = bayesianOptimization.xml
+    prereq = Workflows_build
+    [./csv]
+      type = OrderedCSV
+      output = 'BayesianOptimization/best.csv'
+      rel_err = 1e-3
+      zero_threshold = 1e-2
     [../]
   [../]
 []

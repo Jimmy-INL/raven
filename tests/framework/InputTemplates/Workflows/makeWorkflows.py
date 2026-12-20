@@ -58,6 +58,11 @@ ANSWERS = {
                        'variables': [{'name': 'x', 'lower': -4.5, 'upper': 4.5}, {'name': 'y', 'lower': -4.5, 'upper': 4.5}],
                        'outputs': 'ans', 'objectives': 'ans', 'populationSize': 20, 'generations': 15,
                        'workingDir': 'GeneticAlgorithm'},
+  'bayesianOptimization': {'model': '../../AnalyticModels/optimizing/matyas.py',
+                           'variables': [{'name': 'x', 'lower': -10, 'upper': 10},
+                                         {'name': 'y', 'lower': -10, 'upper': 10}],
+                           'outputs': 'ans', 'objective': 'ans', 'initialSamples': 10, 'limit': 20,
+                           'workingDir': 'BayesianOptimization'},
 }
 
 # further decks of a workflow already in ANSWERS: deck name -> (workflow id, answers)
