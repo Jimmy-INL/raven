@@ -1,0 +1,73 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the Clustering workflow template, filled by Clustering.py.
+     RAVEN standardizes the features (zero mean, unit variance) before clustering and reports the centers
+     back in the data's units. Columns of the CSV that are not features are not loaded. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>clustering</WorkingDir>
+    <Sequence>load, cluster, writeData</Sequence>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="featureVariables"/>
+    <Group name="centerVariables"/>
+  </VariableGroups>
+
+  <Files>
+    <Input name="dataFile" type="">data.csv</Input>
+  </Files>
+
+  <Models>
+    <PostProcessor name="clusterer" subType="DataMining">
+      <KDD lib="SciKitLearn" labelFeature="cluster">
+        <Features/>
+        <SKLtype/>
+      </KDD>
+    </PostProcessor>
+  </Models>
+
+  <Steps>
+    <IOStep name="load">
+      <Input class="Files" type="">dataFile</Input>
+      <Output class="DataObjects" type="PointSet">data</Output>
+    </IOStep>
+    <PostProcess name="cluster">
+      <Input class="DataObjects" type="PointSet">data</Input>
+      <Model class="Models" type="PostProcessor">clusterer</Model>
+      <SolutionExport class="DataObjects" type="PointSet">centerData</SolutionExport>
+      <Output class="DataObjects" type="PointSet">clusteredData</Output>
+    </PostProcess>
+    <IOStep name="writeData">
+      <Input class="DataObjects" type="PointSet">clusteredData</Input>
+      <Input class="DataObjects" type="PointSet">centerData</Input>
+      <Output class="OutStreams" type="Print">clusters</Output>
+      <Output class="OutStreams" type="Print">centers</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="data">
+      <Input>featureVariables</Input>
+    </PointSet>
+    <PointSet name="clusteredData">
+      <Input>featureVariables</Input>
+      <Output>cluster</Output>
+    </PointSet>
+    <PointSet name="centerData">
+      <Input>cluster</Input>
+      <Output>centerVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="clusters">
+      <type>csv</type>
+      <source>clusteredData</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="centers">
+      <type>csv</type>
+      <source>centerData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

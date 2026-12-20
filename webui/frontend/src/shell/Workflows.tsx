@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import {
-  Activity, ArrowUp, BrainCircuit, ChevronRight, Crosshair, Dna, FileSpreadsheet, Folder, Grid3x3, Plus, Sigma, Target,
+  Activity, ArrowUp, BrainCircuit, ChartScatter, ChevronRight, Crosshair, Dna, FileSpreadsheet, Folder, Grid3x3, Plus, Sigma, Target,
   Trash2, Waypoints, Wand2, X,
 } from 'lucide-react'
 import { api, type WorkflowData, type WorkflowField, type WorkflowInfo, type WorkflowModel } from '../lib/api'
@@ -19,7 +19,7 @@ interface Constant { name: string; value: number | string }
 const ICONS: Record<string, typeof Sigma> = {
   uncertaintyPropagation: Sigma, sensitivity: Activity, designOfExperiments: Grid3x3,
   surrogateTraining: BrainCircuit, surrogateFromData: FileSpreadsheet, sparseGridCollocation: Waypoints,
-  optimization: Target, geneticAlgorithm: Dna, bayesianOptimization: Crosshair,
+  optimization: Target, geneticAlgorithm: Dna, bayesianOptimization: Crosshair, clustering: ChartScatter,
 }
 
 export function newVariable(info: WorkflowInfo, field: WorkflowField, name = ''): Variable {

@@ -65,6 +65,7 @@ ANSWERS = {
                                          {'name': 'y', 'lower': -10, 'upper': 10}],
                            'outputs': 'ans', 'objective': 'ans', 'initialSamples': 10, 'limit': 20,
                            'workingDir': 'BayesianOptimization'},
+  'clustering': {'data': 'data/blobs.csv', 'features': 'x1, x2', 'clusters': 3, 'workingDir': 'Clustering'},
 }
 
 # further decks of a workflow already in ANSWERS: deck name -> (workflow id, answers)
@@ -74,6 +75,8 @@ EXTRA = {
                               'variables': [{'name': f'x{i}', 'lower': 0, 'upper': 1} for i in (1, 2, 3)],
                               'outputs': 'obj1, obj2', 'objectives': 'obj1, obj2', 'goals': 'min',
                               'populationSize': 20, 'generations': 80, 'workingDir': 'GeneticAlgorithmPareto'}),
+  'clusteringMixture': ('clustering', {'data': 'data/blobs.csv', 'features': 'x1, x2', 'method': 'GaussianMixture',
+                                       'clusters': 3, 'workingDir': 'ClusteringMixture'}),
 }
 
 if __name__ == '__main__':

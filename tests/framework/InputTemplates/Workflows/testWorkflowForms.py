@@ -130,6 +130,17 @@ rejects('surrogateFromData', dict(SFD, data=' '), 'data')
 rejects('surrogateFromData', dict(SFD, outputs='c, a'), 'outputs')
 rejects('surrogateFromData', dict(SFD, folds=1), 'folds')
 
+CL = {'data': 'runs.csv', 'features': 'a, b'}
+km = Workflows.build('clustering', dict(CL, clusters=4))
+check(km.find('Models/PostProcessor/KDD/SKLtype').text == 'cluster|KMeans'
+      and km.find('Models/PostProcessor/KDD/n_clusters').text == '4', 'k-means with the number of clusters')
+gm = Workflows.build('clustering', dict(CL, method='GaussianMixture'))
+check(gm.find('Models/PostProcessor/KDD/SKLtype').text == 'mixture|GMM'
+      and gm.find('Models/PostProcessor/KDD/n_components').text == '3', 'Gaussian mixture with its components')
+check(gm.find("VariableGroups/Group[@name='centerVariables']").text == 'a, b', 'centers declare the columns only')
+rejects('clustering', dict(CL, clusters=1), 'clusters')
+rejects('clustering', dict(CL, method='DBSCAN'), 'method')
+
 BO = dict(GA, objective='y', initialSamples=6, limit=12)
 del BO['objectives']
 bo = Workflows.build('bayesianOptimization', BO)

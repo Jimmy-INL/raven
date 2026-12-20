@@ -11,7 +11,7 @@
     input = makeWorkflows.py
     [./decks]
       type = XML
-      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml surrogateFromData.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml bayesianOptimization.xml geneticAlgorithmPareto.xml'
+      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml surrogateFromData.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml bayesianOptimization.xml clustering.xml geneticAlgorithmPareto.xml clusteringMixture.xml'
     [../]
   [../]
 
@@ -141,6 +141,31 @@
       output = 'BayesianOptimization/best.csv'
       rel_err = 1e-3
       zero_threshold = 1e-2
+    [../]
+  [../]
+  [./Workflows_clustering]
+    # k-means, 3 clusters, on three blobs of 20 points (data/blobs.csv): each blob is one cluster, and each
+    # center (centers.csv) is the mean of the rows given its label (clusters.csv)
+    type = RavenFramework
+    input = clustering.xml
+    prereq = Workflows_build
+    [./csv]
+      type = OrderedCSV
+      output = 'Clustering/clusters.csv Clustering/centers.csv'
+      rel_err = 1e-4
+      zero_threshold = 1e-3
+    [../]
+  [../]
+  [./Workflows_clusteringMixture]
+    # the same blobs, Gaussian mixture: the same clusters and centers, plus each cluster's covariance
+    type = RavenFramework
+    input = clusteringMixture.xml
+    prereq = Workflows_build
+    [./csv]
+      type = OrderedCSV
+      output = 'ClusteringMixture/clusters.csv ClusteringMixture/centers.csv'
+      rel_err = 1e-4
+      zero_threshold = 1e-3
     [../]
   [../]
 []
