@@ -175,6 +175,17 @@ class WorkflowTemplate(Template):
       resolved[name] = cls._convert(spec, value)
     if values:
       raise WorkflowInputError(sorted(values)[0], f'is not a field of the "{cls.title}" workflow.')
+    pivot = resolved.get('pivot')
+    if pivot:
+      cls._checkName('pivot', pivot)
+      if pivot in [v['name'] for v in resolved.get('variables') or []]:
+        raise WorkflowInputError('pivot', f'"{pivot}" is an input; the time variable is the index the '
+                                          'outputs are given over.')
+      # the model sets the time like an output (a model scan lists it there); it is the outputs' index
+      if pivot in (resolved.get('outputs') or []):
+        resolved['outputs'] = [o for o in resolved['outputs'] if o != pivot]
+        if not resolved['outputs']:
+          raise WorkflowInputError('outputs', f'besides the time variable "{pivot}", give at least one output.')
     return resolved
 
   @classmethod
@@ -449,6 +460,30 @@ class WorkflowTemplate(Template):
     for const in constants or []:
       sampler.append(xmlUtils.newNode('constant', attrib={'name': const['name']}, text=self._num(const['value'])))
 
+  def _makeTimeDependent(self, deck, pivot, histories, postProcessors):
+    """
+      Makes the outputs histories over a pivot (time): the model also sets the pivot, the given PointSets
+      become HistorySets over it, and the postprocessors compute their statistics at each of its values.
+      @ In, deck, xml.etree.ElementTree.Element, the deck
+      @ In, pivot, str, the pivot variable the model sets (e.g. time)
+      @ In, histories, list, names of the PointSets that become HistorySets
+      @ In, postProcessors, list, names of the BasicStatistics postprocessors
+      @ Out, None
+    """
+    outputs = deck.find('Models/ExternalModel/outputs')
+    self._setList(outputs, [n.strip() for n in (outputs.text or '').split(',') if n.strip()] + [pivot])
+    for name in histories:
+      node = deck.find(f"DataObjects/PointSet[@name='{name}']")
+      node.tag = 'HistorySet'
+      options = xmlUtils.newNode('options')
+      options.append(xmlUtils.newNode('pivotParameter', text=pivot))
+      node.append(options)
+    for node in deck.iter():
+      if node.get('class') == 'DataObjects' and node.get('type') == 'PointSet' and (node.text or '').strip() in histories:
+        node.set('type', 'HistorySet')
+    for name in postProcessors:
+      deck.find(f"Models/PostProcessor[@name='{name}']").insert(0, xmlUtils.newNode('pivotParameter', text=pivot))
+
   @staticmethod
   def _setGroup(deck, name, items):
     """
@@ -516,6 +551,17 @@ class WorkflowTemplate(Template):
     """
     return field('workingDir', 'Results folder', 'text', default=default,
                  help='Folder, next to the deck, where RAVEN writes the runs and results.')
+
+  @staticmethod
+  def pivotField():
+    """
+      @ In, None
+      @ Out, spec, dict, the time-variable field of the workflows that accept history outputs
+    """
+    return field('pivot', 'Time variable', 'text', default='', required=False,
+                 help='Leave empty when each output is one number. When the outputs are histories, the name '
+                      'of the array the model sets for their time (e.g. time, the same in every run); the '
+                      'statistics are then computed at each time.')
 
   @staticmethod
   def seedField():

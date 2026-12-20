@@ -141,6 +141,22 @@ check(gm.find("VariableGroups/Group[@name='centerVariables']").text == 'a, b', '
 rejects('clustering', dict(CL, clusters=1), 'clusters')
 rejects('clustering', dict(CL, method='DBSCAN'), 'method')
 
+UQT = dict(BASE, pivot='time')
+uqt = Workflows.build('uncertaintyPropagation', UQT)
+check(uqt.find("DataObjects/HistorySet[@name='samples']/options/pivotParameter").text == 'time'
+      and uqt.find("DataObjects/HistorySet[@name='statisticsData']") is not None, 'a time variable makes HistorySets')
+check(uqt.find("Steps/PostProcess/Input").get('type') == 'HistorySet', 'steps refer to the HistorySets')
+check(uqt.find("Models/PostProcessor/pivotParameter").text == 'time', 'statistics at each time')
+check(uqt.find('Models/ExternalModel/outputs').text.split(', ')[-1] == 'time', 'the model sets the time')
+check(Workflows.build('sensitivity', UQT).find("Models/PostProcessor/pivotParameter").text == 'time',
+      'time-dependent sensitivity')
+check(Workflows.build('uncertaintyPropagation', BASE).find('DataObjects/HistorySet') is None, 'no time variable, no HistorySet')
+check(Workflows.build('uncertaintyPropagation', dict(UQT, outputs=['time', 'y']))
+      .find("VariableGroups/Group[@name='outputVariables']").text == 'y', 'the time variable is not an output')
+rejects('uncertaintyPropagation', dict(BASE, pivot='y'), 'outputs')
+rejects('uncertaintyPropagation', dict(BASE, pivot='x'), 'pivot')
+rejects('uncertaintyPropagation', dict(BASE, pivot='2t'), 'pivot')
+
 BO = dict(GA, objective='y', initialSamples=6, limit=12)
 del BO['objectives']
 bo = Workflows.build('bayesianOptimization', BO)

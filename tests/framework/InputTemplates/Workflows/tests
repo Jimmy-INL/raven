@@ -11,7 +11,7 @@
     input = makeWorkflows.py
     [./decks]
       type = XML
-      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml surrogateFromData.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml bayesianOptimization.xml clustering.xml geneticAlgorithmPareto.xml clusteringMixture.xml'
+      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml surrogateFromData.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml bayesianOptimization.xml clustering.xml geneticAlgorithmPareto.xml uncertaintyPropagationHistory.xml sensitivityHistory.xml clusteringMixture.xml'
     [../]
   [../]
 
@@ -35,6 +35,32 @@
     [./csv]
       type = UnorderedCSV
       output = 'Sensitivity/sensitivity.csv'
+      rel_err = 1e-6
+      zero_threshold = 1e-9
+    [../]
+  [../]
+
+  [./Workflows_uncertaintyPropagationHistory]
+    # time-dependent outputs: y(t) = a exp(-k t), a ~ U(1, 2), k ~ U(0.1, 0.5), 200 runs. The mean at each
+    # time is within one standard error of 1.5 (exp(-0.1 t) - exp(-0.5 t)) / (0.4 t)
+    type = RavenFramework
+    input = uncertaintyPropagationHistory.xml
+    prereq = Workflows_build
+    [./csv]
+      type = OrderedCSV
+      output = 'UncertaintyPropagationHistory/statistics_0.csv'
+      rel_err = 1e-6
+    [../]
+  [../]
+
+  [./Workflows_sensitivityHistory]
+    # the same histories: y depends on a alone at t = 0 (Pearson 1) and mostly on k later
+    type = RavenFramework
+    input = sensitivityHistory.xml
+    prereq = Workflows_build
+    [./csv]
+      type = OrderedCSV
+      output = 'SensitivityHistory/sensitivity_0.csv'
       rel_err = 1e-6
       zero_threshold = 1e-9
     [../]

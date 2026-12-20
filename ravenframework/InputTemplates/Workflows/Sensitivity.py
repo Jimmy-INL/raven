@@ -44,7 +44,9 @@ class Sensitivity(WorkflowTemplate):
                  'every output and input pair the linear sensitivity (regression slope), the normalized '
                  'sensitivity (slope scaled by the means), and the Pearson and Spearman correlations, plus '
                  'the mean and standard deviation of each output. Spearman also catches monotonic '
-                 'nonlinear effects. Writes samples.csv and sensitivity.csv in the results folder.')
+                 'nonlinear effects. Writes samples.csv and sensitivity.csv in the results folder. '
+                 'With a time variable, the outputs are histories and every statistic is a history too '
+                 '(<name>.csv lists <name>_0.csv, which has a row per time).')
   steps = ('sample', 'sensitivities', 'writeSamples')
   skeleton = 'sensitivity.xml'
 
@@ -62,10 +64,10 @@ class Sensitivity(WorkflowTemplate):
             cls.samplingField(default='LHS'),
             field('samples', 'Samples', 'int', default=200, min=4,
                   help='Number of model runs; use at least ten times the number of inputs.'),
-            cls.seedField(), cls.batchField(), cls.workingDirField('sensitivity')]
+            cls.pivotField(), cls.seedField(), cls.batchField(), cls.workingDirField('sensitivity')]
 
   def createWorkflow(self, model=None, variables=None, outputs=None, constants=None, sampling='LHS',
-                     samples=200, seed=42, batchSize=1, workingDir='sensitivity', **kwargs):
+                     samples=200, seed=42, batchSize=1, workingDir='sensitivity', pivot='', **kwargs):
     """
       @ In, model, dict, {'file'}
       @ In, variables, list, inputs
@@ -73,6 +75,7 @@ class Sensitivity(WorkflowTemplate):
       @ In, constants, list, fixed inputs
       @ In, sampling, str, 'MonteCarlo' or 'LHS'
       @ In, samples, int, number of samples
+      @ In, pivot, str, optional, the time variable of history outputs ('' for scalar outputs)
       @ In, seed, int, random seed
       @ In, batchSize, int, parallel runs
       @ In, workingDir, str, results folder
@@ -95,4 +98,6 @@ class Sensitivity(WorkflowTemplate):
     self._addDistributions(deck, variables)
     samplerType = self._addSampler(deck, 'sampler', sampling, variables, constants, samples, seed)
     self._setStepSampler(deck, 'sample', 'sampler', samplerType)
+    if pivot:
+      self._makeTimeDependent(deck, pivot, ['samples', 'sensitivityData'], ['sensitivityPP'])
     return deck

@@ -43,7 +43,9 @@ class UncertaintyPropagation(WorkflowTemplate):
                  'hypercube), runs the model for each, and computes the mean, standard deviation, '
                  'coefficient of variation, skewness, kurtosis, median, 5th and 95th percentiles, minimum '
                  'and maximum of every output, with their standard errors. Writes samples.csv and '
-                 'statistics.csv in the results folder.')
+                 'statistics.csv in the results folder. '
+                 'With a time variable, the outputs are histories and every statistic is a history too '
+                 '(<name>.csv lists <name>_0.csv, which has a row per time).')
   steps = ('sample', 'statistics', 'writeSamples')
   skeleton = 'uncertaintyPropagation.xml'
 
@@ -61,10 +63,10 @@ class UncertaintyPropagation(WorkflowTemplate):
             cls.samplingField(),
             field('samples', 'Samples', 'int', default=100, min=2,
                   help='Number of model runs. The statistical error shrinks as 1/sqrt(samples).'),
-            cls.seedField(), cls.batchField(), cls.workingDirField('uq')]
+            cls.pivotField(), cls.seedField(), cls.batchField(), cls.workingDirField('uq')]
 
   def createWorkflow(self, model=None, variables=None, outputs=None, constants=None, sampling='MonteCarlo',
-                     samples=100, seed=42, batchSize=1, workingDir='uq', **kwargs):
+                     samples=100, seed=42, batchSize=1, workingDir='uq', pivot='', **kwargs):
     """
       @ In, model, dict, {'file'}
       @ In, variables, list, uncertain inputs
@@ -72,6 +74,7 @@ class UncertaintyPropagation(WorkflowTemplate):
       @ In, constants, list, fixed inputs
       @ In, sampling, str, 'MonteCarlo' or 'LHS'
       @ In, samples, int, number of samples
+      @ In, pivot, str, optional, the time variable of history outputs ('' for scalar outputs)
       @ In, seed, int, random seed
       @ In, batchSize, int, parallel runs
       @ In, workingDir, str, results folder
@@ -90,4 +93,6 @@ class UncertaintyPropagation(WorkflowTemplate):
     self._addDistributions(deck, variables)
     samplerType = self._addSampler(deck, 'sampler', sampling, variables, constants, samples, seed)
     self._setStepSampler(deck, 'sample', 'sampler', samplerType)
+    if pivot:
+      self._makeTimeDependent(deck, pivot, ['samples', 'statisticsData'], ['statisticsPP'])
     return deck

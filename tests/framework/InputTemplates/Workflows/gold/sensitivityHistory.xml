@@ -1,0 +1,119 @@
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>SensitivityHistory</WorkingDir>
+    <Sequence>sample, sensitivities, writeSamples</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables">a, k</Group>
+    <Group name="outputVariables">y</Group>
+    <Group name="sensitivityVariables">mean_y, sigma_y, sen_y_a, sen_y_k, nsen_y_a, nsen_y_k, pearson_y_a, pearson_y_k, spearman_y_a, spearman_y_k</Group>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="../decay">
+      <inputs>a, k</inputs>
+      <outputs>y, time</outputs>
+    </ExternalModel>
+    <PostProcessor name="sensitivityPP" subType="BasicStatistics">
+      <pivotParameter>time</pivotParameter>
+      <expectedValue prefix="mean">y</expectedValue>
+      <sigma prefix="sigma">y</sigma>
+      <sensitivity prefix="sen">
+        <targets>y</targets>
+        <features>a, k</features>
+      </sensitivity>
+      <NormalizedSensitivity prefix="nsen">
+        <targets>y</targets>
+        <features>a, k</features>
+      </NormalizedSensitivity>
+      <pearson prefix="pearson">
+        <targets>y</targets>
+        <features>a, k</features>
+      </pearson>
+      <spearman prefix="spearman">
+        <targets>y</targets>
+        <features>a, k</features>
+      </spearman>
+    </PostProcessor>
+  </Models>
+
+  <Distributions>
+    <Uniform name="a_dist">
+      <lowerBound>1</lowerBound>
+      <upperBound>2</upperBound>
+    </Uniform>
+    <Uniform name="k_dist">
+      <lowerBound>0.1</lowerBound>
+      <upperBound>0.5</upperBound>
+    </Uniform>
+  </Distributions>
+
+  <Samplers>
+    <Stratified name="sampler">
+      <samplerInit>
+        <initialSeed>42</initialSeed>
+      </samplerInit>
+      <variable name="a">
+        <distribution>a_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+      <variable name="k">
+        <distribution>k_dist</distribution>
+        <grid type="CDF" construction="equal" steps="200">0 1</grid>
+      </variable>
+    </Stratified>
+  </Samplers>
+
+  <Steps>
+    <MultiRun name="sample">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Sampler class="Samplers" type="Stratified">sampler</Sampler>
+      <Output class="DataObjects" type="HistorySet">samples</Output>
+    </MultiRun>
+    <PostProcess name="sensitivities">
+      <Input class="DataObjects" type="HistorySet">samples</Input>
+      <Model class="Models" type="PostProcessor">sensitivityPP</Model>
+      <Output class="DataObjects" type="HistorySet">sensitivityData</Output>
+      <Output class="OutStreams" type="Print">sensitivity</Output>
+    </PostProcess>
+    <IOStep name="writeSamples">
+      <Input class="DataObjects" type="HistorySet">samples</Input>
+      <Output class="OutStreams" type="Print">samples</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder">
+      <Input>inputVariables</Input>
+      <Output>OutputPlaceHolder</Output>
+    </PointSet>
+    <HistorySet name="samples">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+      <options>
+        <pivotParameter>time</pivotParameter>
+      </options>
+    </HistorySet>
+    <HistorySet name="sensitivityData">
+      <Output>sensitivityVariables</Output>
+      <options>
+        <pivotParameter>time</pivotParameter>
+      </options>
+    </HistorySet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="samples">
+      <type>csv</type>
+      <source>samples</source>
+      <what>input, output</what>
+    </Print>
+    <Print name="sensitivity">
+      <type>csv</type>
+      <source>sensitivityData</source>
+    </Print>
+  </OutStreams>
+</Simulation>
