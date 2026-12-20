@@ -373,3 +373,9 @@ def testWorkflowBuildWarnsOfMissingData(tmp_path):
   assert built['warnings'] == []
   wrong = client.post('/api/workflows/surrogateFromData', json={'answers': dict(answers, outputs='x1'), 'dir': None})
   assert wrong.status_code == 422 and wrong.json()['detail']['field'] == 'outputs'
+
+
+def testMetricSubTypeMerge():
+  # a Metric is chosen by its subType (SKL, DTW, ...), like a ROM
+  skl = client.get('/api/schema/entity/Metrics/Metric', params={'subType': 'SKL'}).json()
+  assert 'metricType' in {c['name'] for c in skl['children']}

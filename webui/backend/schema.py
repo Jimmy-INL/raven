@@ -19,7 +19,7 @@
   The schema has two parts:
     - blocks: the top-level <Simulation> children (Steps, Models, Samplers, ...), each with the
       entity types its factory registers (e.g. Samplers -> MonteCarlo, Grid, ...);
-    - subTypes: for entities chosen by a subType attribute (Models ROM/PostProcessor/Code,
+    - subTypes: for entities chosen by a subType attribute (Models ROM/PostProcessor/Code, Metrics Metric,
       OutStreams Plot), the spec of every registered subType, merged under the entity spec.
   Each node is {name, description, contentType, attributes, children, ordered, strict}; an attribute
   is {name, type, required, default, description, enum}; a child adds {minOccurs, maxOccurs}.
@@ -51,6 +51,7 @@ SUBTYPE_FACTORIES = {
   ('Models', 'PostProcessor'): 'ravenframework.Models.PostProcessors',
   ('Models', 'Code'): 'ravenframework.CodeInterfaceClasses',
   ('OutStreams', 'Plot'): 'ravenframework.OutStreams.PlotInterfaces',
+  ('Metrics', 'Metric'): 'ravenframework.Metrics.metrics',
 }
 _QUANTITY = {'zero_to_one': (0, 1), 'zero_to_infinity': (0, None), 'one': (1, 1), 'one_to_infinity': (1, None)}
 

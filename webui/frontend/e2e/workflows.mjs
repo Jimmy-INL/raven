@@ -1,10 +1,11 @@
 // Drive the workflow gallery in a real browser: open it from the empty canvas, point it at a folder with
 // a model, let the model scan fill the inputs and outputs, create the deck, and check it lands on the
 // canvas and validates. Screenshots to OUT.
-// Usage: node e2e/workflows.mjs http://127.0.0.1:8776 OUT FOLDER [theme]   (FOLDER holds ishigami.py)
+// Usage: [PW_CHANNEL=chrome] node e2e/workflows.mjs http://127.0.0.1:8776 OUT FOLDER [theme]   (FOLDER holds ishigami.py)
 import { chromium } from 'playwright'
 const [url, out, folder, theme = 'light'] = process.argv.slice(2)
-const browser = await chromium.launch()
+// PW_CHANNEL=chrome uses the installed Google Chrome instead of Playwright's own browser
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined })
 const page = await browser.newPage({ viewport: { width: 1512, height: 920 }, deviceScaleFactor: 2, colorScheme: theme })
 const errors = []
 // the deliberately wrong answer below comes back as HTTP 422, which the browser logs; nothing else may

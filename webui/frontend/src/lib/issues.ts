@@ -13,12 +13,18 @@ export interface Issue {
   field?: string
 }
 
+// attributes RAVEN reads as given even when empty: a subType left empty, and the type of a Files reference
+// (a step's <Input class="Files" type="">: files have no type)
+function emptyAllowed(name: string, node: DeckNode): boolean {
+  return name === 'subType' || (name === 'type' && node.attrs.class === 'Files')
+}
+
 export function missingFields(node: DeckNode, spec: NodeSpec | undefined, trail = ''): { field: string; nodeId: string }[] {
   if (!spec) return []
   const out: { field: string; nodeId: string }[] = []
   for (const a of spec.attributes) {
     const v = node.attrs[a.name]
-    if (a.required && (v === undefined || (!v.trim() && a.name !== 'subType'))) out.push({ field: `${trail}${a.name}`, nodeId: node.id })
+    if (a.required && (v === undefined || (!v.trim() && !emptyAllowed(a.name, node)))) out.push({ field: `${trail}${a.name}`, nodeId: node.id })
   }
   if (spec.contentType.type && !spec.children.length && !node.children.length && node.text.trim() === '' && trail) {
     // a required leaf left empty
