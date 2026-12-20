@@ -561,7 +561,8 @@ class WorkflowTemplate(Template):
     return field('pivot', 'Time variable', 'text', default='', required=False,
                  help='Leave empty when each output is one number. When the outputs are histories, the name '
                       'of the array the model sets for their time (e.g. time, the same in every run); the '
-                      'statistics are then computed at each time.')
+                      'statistics are then computed at each time. Every output must then be an array as long '
+                      'as the time: leave out the outputs that are single numbers.')
 
   @staticmethod
   def seedField():

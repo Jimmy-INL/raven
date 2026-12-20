@@ -22,6 +22,7 @@ import importlib
 import xml.etree.ElementTree as ET
 
 from . import schema as schemaModule
+from .modelcheck import checkModels
 
 
 def _specFor(block, node):
@@ -92,9 +93,11 @@ def _usesInputData(cls):
 
 def validateDeck(text, workingDir=None):
   """
-    Validate a RAVEN deck against the InputData specs.
+    Validate a RAVEN deck against the InputData specs and, with its folder, its Python models against
+    their source (modelcheck.checkModels).
     @ In, text, str, the XML deck
-    @ In, workingDir, str, optional, directory for resolving <ExternalXML> nodes (skipped when None)
+    @ In, workingDir, str, optional, the deck folder: resolves <ExternalXML> nodes and the models (both
+      skipped when None)
     @ Out, result, dict, {'ok': bool, 'errors': [{'path', 'message'}], 'entities': int checked by spec,
           'legacy': int read by legacy XML code (not checkable), 'externalSkipped': int unresolved includes}
   """
@@ -150,4 +153,6 @@ def validateDeck(text, workingDir=None):
         # InputData prefixes each message with the dotted path to the node; split it off
         where, sep, text = msg.partition(': ')
         errors.append({'path': where, 'message': text} if sep and where.startswith(path) else {'path': path, 'message': msg})
+  if workingDir is not None and root.tag == 'Simulation':
+    errors.extend(checkModels(root, workingDir))   # what the specs cannot see: the Python models themselves
   return {'ok': not errors, 'entities': count, 'legacy': legacy, 'errors': errors, 'externalSkipped': skipped}

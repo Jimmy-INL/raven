@@ -379,3 +379,54 @@ def testMetricSubTypeMerge():
   # a Metric is chosen by its subType (SKL, DTW, ...), like a ROM
   skl = client.get('/api/schema/entity/Metrics/Metric', params={'subType': 'SKL'}).json()
   assert 'metricType' in {c['name'] for c in skl['children']}
+
+
+def testValidateChecksPythonModels(tmp_path):
+  # the specs cannot see what a Python model sets; Validate reads its source
+  (tmp_path / 'model.py').write_text('import numpy as np\ndef run(raven, inputs):\n'
+                                     '  raven.t = np.arange(3.)\n  raven.y = raven.a * raven.t\n')
+  deck = ('<Simulation><RunInfo><WorkingDir>out</WorkingDir><Sequence>s</Sequence></RunInfo>'
+          '<Models><ExternalModel name="m" subType="" ModuleToLoad="../{module}"><inputs>a</inputs>'
+          '<outputs>{outputs}</outputs></ExternalModel></Models>'
+          '<Steps><MultiRun name="s"><Input class="DataObjects" type="PointSet">p</Input>'
+          '<Model class="Models" type="ExternalModel">m</Model>'
+          '<Sampler class="Samplers" type="MonteCarlo">mc</Sampler>'
+          '<Output class="DataObjects" type="HistorySet">h</Output></MultiRun></Steps>'
+          '<DataObjects><PointSet name="p"><Input>a</Input></PointSet><HistorySet name="h"><Input>a</Input>'
+          '<Output>y</Output><options><pivotParameter>{pivot}</pivotParameter></options></HistorySet></DataObjects>'
+          '</Simulation>')
+  def errors(**kw):
+    xml = deck.format(**{'module': 'model', 'outputs': 'y, t', 'pivot': 't', **kw})
+    result = client.post('/api/deck/validate', json={'xml': xml, 'workingDir': str(tmp_path)}).json()
+    return [e for e in result['errors'] if 'model.py' in e['message'] or 'ModuleToLoad' in e['message']]
+  assert errors() == []
+  assert 'never sets z' in errors(outputs='y, t, z')[0]['message']
+  assert any('time variable "time"' in e['message'] for e in errors(pivot='time'))
+  assert 'is not a file' in errors(module='nope')[0]['message']
+  # when run() hands the container to a helper, the scan cannot see what it sets: no false alarm
+  (tmp_path / 'model.py').write_text('def fill(r):\n  r.t = [0.]\n  r.z = [1.]\ndef run(raven, inputs):\n  fill(raven)\n')
+  assert errors(outputs='z, t') == []
+
+
+def testWorkflowRejectsTimeVariableTheModelDoesNotSet(tmp_path):
+  (tmp_path / 'model.py').write_text('def run(raven, inputs):\n  raven.t = [0., 1.]\n  raven.y = [raven.a, raven.a]\n')
+  answers = {'model': 'model.py', 'outputs': 'y', 'pivot': 'time', 'samples': 4,
+             'variables': [{'name': 'a', 'distribution': 'Uniform', 'params': {'lowerBound': 0, 'upperBound': 1}}]}
+  wrong = client.post('/api/workflows/uncertaintyPropagation', json={'answers': answers, 'dir': str(tmp_path)})
+  assert wrong.status_code == 422 and wrong.json()['detail']['field'] == 'pivot'
+  assert 'it sets t, y' in wrong.json()['detail']['message']
+  built = client.post('/api/workflows/uncertaintyPropagation', json={'answers': dict(answers, pivot='t'), 'dir': str(tmp_path)}).json()
+  assert built['validation']['ok'], built['validation']['errors']
+
+
+def testModelScanFollowsRavenEntryPoints(tmp_path):
+  from webui.backend.modelcheck import scanModel
+  # names set in initialize, and arrays filled element by element, are outputs
+  (tmp_path / 'a.py').write_text('import numpy as np\ndef initialize(self, runInfo, inputs):\n  self.time = np.zeros(3)\n'
+                                 'def run(self, Input):\n  for i in range(3):\n    self.time[i] = i\n    self.y = self.x\n')
+  info = scanModel(tmp_path / 'a.py')
+  assert info == {'inputs': ['x'], 'outputs': ['time', 'y'], 'complete': True}
+  # createNewInput returns variables the scan cannot list
+  (tmp_path / 'b.py').write_text('def createNewInput(self, inputs, samplerType, **kw):\n  return kw["SampledVars"]\n'
+                                 'def run(self, Input):\n  self.y = 1.\n')
+  assert scanModel(tmp_path / 'b.py')['complete'] is False

@@ -18,7 +18,6 @@
 
   @author: Mohammad Abdo (@Jimmy-INL)
 """
-import ast
 import csv
 from pathlib import Path
 
@@ -26,6 +25,7 @@ from ravenframework.InputTemplates import Workflows
 from ravenframework.InputTemplates.Workflows import WorkflowInputError
 
 from .validate import validateDeck
+from .modelcheck import scanModel
 
 MAX_MODELS = 200
 
@@ -36,39 +36,6 @@ def catalog():
     @ Out, list, every workflow with its form (see WorkflowTemplate.info)
   """
   return Workflows.catalog()
-
-
-def _modelNames(path):
-  """
-    Inputs and outputs of an ExternalModel module, read from its source without running it: in
-    run(raven, inputs) the names read from the first argument (raven.x) are inputs, the names assigned
-    to it (raven.y = ...) outputs.
-    @ In, path, Path, Python file
-    @ Out, info, dict or None, {'inputs', 'outputs'}, None when the file has no run(..) function
-  """
-  try:
-    tree = ast.parse(path.read_text(encoding='utf-8', errors='replace'))
-  except (SyntaxError, ValueError, OSError):
-    return None
-  run = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'run' and n.args.args), None)
-  if run is None:
-    return None
-  holder = run.args.args[0].arg
-  assigned, read = [], []
-  uses = [n for n in ast.walk(run)
-          if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == holder]
-  # helpers called with the holder and a name, e.g. getattr(raven, 'x') or get_from_raven(raven, 'x', 0)
-  for call in ast.walk(run):
-    if isinstance(call, ast.Call) and any(isinstance(a, ast.Name) and a.id == holder for a in call.args):
-      name = next((a for a in call.args if isinstance(a, ast.Constant) and isinstance(a.value, str)), None)
-      if name is not None and name.value.isidentifier():
-        uses.append(ast.Attribute(value=ast.Name(id=holder), attr=name.value, ctx=ast.Load(),
-                                  lineno=name.lineno, col_offset=name.col_offset))
-  for node in sorted(uses, key=lambda n: (n.lineno, n.col_offset)):   # source order, not ast.walk's
-    target = assigned if isinstance(node.ctx, ast.Store) else read
-    if node.attr not in target:
-      target.append(node.attr)
-  return {'inputs': [n for n in read if n not in assigned], 'outputs': assigned}
 
 
 def models(folder):
@@ -83,9 +50,9 @@ def models(folder):
   found = []
   candidates = sorted(root.glob('*.py')) + sorted(root.glob('*/*.py'))
   for path in candidates[:MAX_MODELS]:
-    info = _modelNames(path)
+    info = scanModel(path)
     if info is not None:
-      found.append({'file': path.relative_to(root).as_posix(), **info})
+      found.append({'file': path.relative_to(root).as_posix(), 'inputs': info['inputs'], 'outputs': info['outputs']})
   return found
 
 
@@ -126,8 +93,15 @@ def build(wid, answers, folder=None):
   warnings = []
   model = (answers or {}).get('model')
   modelFile = model.get('file') if isinstance(model, dict) else model
-  if folder and modelFile and not (Path(folder).expanduser() / modelFile).is_file():
+  modelPath = Path(folder).expanduser() / modelFile if folder and modelFile else None
+  if modelPath is not None and not modelPath.is_file():
     warnings.append(f'The model file {modelFile} is not in {folder}; RAVEN will not find it when the deck runs.')
+  # a time variable the model never sets fails at the first run; say so on the field
+  pivot = str((answers or {}).get('pivot') or '').strip()
+  info = scanModel(modelPath) if pivot and modelPath is not None and modelPath.is_file() else None
+  if info is not None and info['complete'] and pivot not in info['outputs']:
+    raise WorkflowInputError('pivot', f'{modelPath.name} does not set "{pivot}"; it sets '
+                                      f'{", ".join(info["outputs"]) or "nothing"}. Give the one that holds the time.')
   dataFile = (answers or {}).get('data')
   if folder and isinstance(dataFile, str) and dataFile.strip() and not (Path(folder).expanduser() / dataFile.strip()).is_file():
     warnings.append(f'The data file {dataFile.strip()} is not in {folder}; RAVEN will not find it when the deck runs.')
