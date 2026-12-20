@@ -54,9 +54,8 @@ function useCards(query: string) {
 
 export default function Palette() {
   const [query, setQuery] = useState('')
-  // Blocks start unfolded, and so does a folder that holds folders (the structure shows at a glance);
-  // a folder of leaf cards (28 linear-model ROMs, 28 code interfaces) starts folded until clicked.
-  // A search opens every folder with a match.
+  // Everything starts folded (decided by the user, repeatedly: do not unfold anything by default). A click
+  // unfolds that block or folder only, not its subfolders. A search opens every folder with a match.
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const groups = useCards(query)
   const blocks = useSpecs(s => s.blocks)
@@ -86,7 +85,7 @@ export default function Palette() {
         {groups.map(g => {
           const l = look(g.block)
           const Icon = l.icon
-          const isOpen = query ? true : open[g.block] ?? true
+          const isOpen = query ? true : open[g.block] ?? false
           const shown = isOpen ? g.cards : []
           return (
             <section key={g.block} className="mb-0.5">
@@ -319,8 +318,7 @@ function FolderView({ f, depth, searching, open, setOpen }: {
   f: Folder; depth: number; searching: boolean
   open: Record<string, boolean>; setOpen: (f: (o: Record<string, boolean>) => Record<string, boolean>) => void
 }) {
-  const byDefault = f.folders.length > 0 && f.cards.length === 0
-  const isOpen = searching ? true : open[f.key] ?? byDefault
+  const isOpen = searching ? true : open[f.key] ?? false
   return (
     <li className="list-none">
       <button className="w-full flex items-center gap-1.5 h-7 pr-2 rounded-s hover:bg-sunk cursor-pointer text-left" style={{ paddingLeft: 4 + (depth - 1) * 12 }}
