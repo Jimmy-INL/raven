@@ -15,7 +15,8 @@
   Builds one deck per workflow template (ravenframework/InputTemplates/Workflows) for small analytic
   models, next to this script. The decks are then run by the tests in this folder.
   The Ishigami function (x1, x2, x3 uniform on [-pi, pi]) is the standard UQ and sensitivity benchmark;
-  its mean is 3.5 and its variance 13.84. The Beale function has its minimum 0 at (3, 0.5).
+  its mean is 3.5 and its variance 13.84. The Beale function has its minimum 0 at (3, 0.5). ZDT1 (x_i on
+  [0, 1]) has the Pareto front obj2 = 1 - sqrt(obj1), reached when x2 = x3 = 0.
   tensor_poly, prod(1 + x_i), is a polynomial the sparse-grid expansion reproduces exactly.
 
   @author: Mohammad Abdo (@Jimmy-INL)
@@ -53,11 +54,26 @@ ANSWERS = {
                    'variables': [{'name': 'x', 'lower': -4.5, 'upper': 4.5, 'initial': 1.0},
                                  {'name': 'y', 'lower': -4.5, 'upper': 4.5, 'initial': 1.0}],
                    'outputs': 'ans', 'objective': 'ans', 'limit': 1000, 'workingDir': 'Optimization'},
+  'geneticAlgorithm': {'model': '../../AnalyticModels/optimizing/beale.py',
+                       'variables': [{'name': 'x', 'lower': -4.5, 'upper': 4.5}, {'name': 'y', 'lower': -4.5, 'upper': 4.5}],
+                       'outputs': 'ans', 'objectives': 'ans', 'populationSize': 20, 'generations': 15,
+                       'workingDir': 'GeneticAlgorithm'},
+}
+
+# further decks of a workflow already in ANSWERS: deck name -> (workflow id, answers)
+EXTRA = {
+  'geneticAlgorithmPareto': ('geneticAlgorithm',
+                             {'model': '../../AnalyticModels/optimizing/ZDT_model.py',
+                              'variables': [{'name': f'x{i}', 'lower': 0, 'upper': 1} for i in (1, 2, 3)],
+                              'outputs': 'obj1, obj2', 'objectives': 'obj1, obj2', 'goals': 'min',
+                              'populationSize': 20, 'generations': 80, 'workingDir': 'GeneticAlgorithmPareto'}),
 }
 
 if __name__ == '__main__':
   assert sorted(ANSWERS) == sorted(Workflows.WORKFLOWS), 'every workflow template needs a test deck'
-  for wid, answers in ANSWERS.items():
-    with open(os.path.join(HERE, f'{wid}.xml'), 'w', encoding='utf-8') as out:
+  decks = {wid: (wid, answers) for wid, answers in ANSWERS.items()}
+  decks.update(EXTRA)
+  for name, (wid, answers) in decks.items():
+    with open(os.path.join(HERE, f'{name}.xml'), 'w', encoding='utf-8') as out:
       out.write(Workflows.buildXML(wid, answers))
-    print(f'wrote {wid}.xml')
+    print(f'wrote {name}.xml')

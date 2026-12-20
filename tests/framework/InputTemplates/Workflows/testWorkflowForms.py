@@ -104,6 +104,20 @@ rejects('optimization', dict(OPT, variables=[{'name': 'x', 'lower': 1, 'upper': 
 check(Workflows.build('optimization', dict(OPT, variables=[{'name': 'x', 'lower': 0, 'upper': 4}]))
       .find("Optimizers/GradientDescent/variable[@name='x']/initial").text == '2', 'initial defaults to the middle')
 
+GA = {'model': 'model.py', 'outputs': ['y', 'z'], 'objectives': ['y'],
+      'variables': [{'name': 'x', 'lower': 0, 'upper': 1}]}
+check(Workflows.build('geneticAlgorithm', GA).find('Optimizers/GeneticAlgorithm') is not None,
+      'one objective gives a GeneticAlgorithm')
+pareto = Workflows.build('geneticAlgorithm', dict(GA, objectives=['y', 'z'], goals='min, max'))
+check(pareto.find('Optimizers/MultiObjectiveGeneticAlgorithm').get('type') == 'NSGA-II', 'two objectives give NSGA-II')
+check(pareto.find('Optimizers/MultiObjectiveGeneticAlgorithm/samplerInit/type').text == 'min, max', 'one goal per objective')
+check(Workflows.build('geneticAlgorithm', dict(GA, objectives=['y', 'z']))
+      .find('Optimizers/MultiObjectiveGeneticAlgorithm/samplerInit/type').text == 'min, min', 'one goal applies to all')
+rejects('geneticAlgorithm', dict(GA, objectives=['w']), 'objectives')
+rejects('geneticAlgorithm', dict(GA, objectives=['y', 'z'], goals='min, max, min'), 'goals')
+rejects('geneticAlgorithm', dict(GA, goals='lowest'), 'goals')
+rejects('geneticAlgorithm', dict(GA, populationSize=2), 'populationSize')
+
 try:
   Workflows.get('nope')
   check(False, 'unknown workflow id accepted')

@@ -11,7 +11,7 @@
     input = makeWorkflows.py
     [./decks]
       type = XML
-      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml sparseGridCollocation.xml optimization.xml'
+      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml geneticAlgorithmPareto.xml'
     [../]
   [../]
 
@@ -86,6 +86,32 @@
       type = UnorderedCSV
       output = 'Optimization/solution.csv'
       rel_err = 1e-5
+    [../]
+  [../]
+
+  [./Workflows_geneticAlgorithm]
+    # Beale, one objective, 20 designs x 15 generations: the best design is near the minimum 0 at (3, 0.5)
+    type = RavenFramework
+    input = geneticAlgorithm.xml
+    prereq = Workflows_build
+    [./csv]
+      type = UnorderedCSV
+      output = 'GeneticAlgorithm/solution.csv'
+      rel_err = 1e-5
+    [../]
+  [../]
+
+  [./Workflows_geneticAlgorithmPareto]
+    # ZDT1, two objectives (NSGA-II), 20 designs x 80 generations: the last front is within 0.01 of the
+    # true front obj2 = 1 - sqrt(obj1) and spans obj1 in [0, 1]
+    type = RavenFramework
+    input = geneticAlgorithmPareto.xml
+    prereq = Workflows_build
+    [./csv]
+      type = UnorderedCSV
+      output = 'GeneticAlgorithmPareto/solution.csv'
+      rel_err = 1e-5
+      zero_threshold = 1e-9
     [../]
   [../]
 []

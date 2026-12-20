@@ -1,0 +1,77 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the GeneticAlgorithm workflow template, filled by GeneticAlgorithm.py. The optimizer
+     itself (GeneticAlgorithm for one objective, MultiObjectiveGeneticAlgorithm with NSGA-II for two or
+     more) is built by the template.
+     VariableGroups must not share a name with an entity: RAVEN expands group names wherever they appear. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>geneticAlgorithm</WorkingDir>
+    <Sequence>optimize, writeSolution</Sequence>
+    <batchSize>1</batchSize>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables"/>
+    <Group name="outputVariables"/>
+  </VariableGroups>
+
+  <Models>
+    <ExternalModel name="model" subType="" ModuleToLoad="model">
+      <inputs/>
+      <outputs/>
+    </ExternalModel>
+  </Models>
+
+  <Distributions/>
+
+  <Samplers>
+    <MonteCarlo name="initialPopulation">
+      <samplerInit>
+        <limit>20</limit>
+        <initialSeed>42</initialSeed>
+      </samplerInit>
+    </MonteCarlo>
+  </Samplers>
+
+  <Optimizers/>
+
+  <Steps>
+    <MultiRun name="optimize" re-seeding="42">
+      <Input class="DataObjects" type="PointSet">placeholder</Input>
+      <Model class="Models" type="ExternalModel">model</Model>
+      <Optimizer class="Optimizers" type="GeneticAlgorithm">optimizer</Optimizer>
+      <SolutionExport class="DataObjects" type="PointSet">solutionData</SolutionExport>
+      <Output class="DataObjects" type="PointSet">evaluations</Output>
+    </MultiRun>
+    <IOStep name="writeSolution">
+      <Input class="DataObjects" type="PointSet">solutionData</Input>
+      <Input class="DataObjects" type="PointSet">evaluations</Input>
+      <Output class="OutStreams" type="Print">solution</Output>
+      <Output class="OutStreams" type="Print">evaluations</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="placeholder"/>
+    <PointSet name="evaluations">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="solutionData">
+      <Input>trajID</Input>
+      <Output/>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="solution">
+      <type>csv</type>
+      <source>solutionData</source>
+    </Print>
+    <Print name="evaluations">
+      <type>csv</type>
+      <source>evaluations</source>
+      <what>input, output</what>
+    </Print>
+  </OutStreams>
+</Simulation>

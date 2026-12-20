@@ -248,7 +248,7 @@ function FieldInput({ info, field, answers, set, models, onModel }: {
     case 'variables':
       return <VariablesInput info={info} field={field} rows={(value as Variable[]) ?? []} set={v => set(field.name, v)} />
     case 'bounds':
-      return <BoundsInput rows={(value as Bound[]) ?? []} set={v => set(field.name, v)} />
+      return <BoundsInput rows={(value as Bound[]) ?? []} start={field.start !== false} set={v => set(field.name, v)} />
     case 'constants':
       return <ConstantsInput rows={(value as Constant[]) ?? []} set={v => set(field.name, v)} />
     case 'choice':
@@ -347,14 +347,14 @@ function VariablesInput({ info, field, rows, set }: {
   )
 }
 
-function BoundsInput({ rows, set }: { rows: Bound[]; set: (v: Bound[]) => void }) {
+function BoundsInput({ rows, start, set }: { rows: Bound[]; start: boolean; set: (v: Bound[]) => void }) {
   const update = (i: number, patch: Partial<Bound>) => set(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)))
   return (
     <div className="space-y-1.5">
       {rows.map((r, i) => (
         <div key={i} className="flex flex-wrap items-center gap-1.5">
           <input className={`${cell} w-28`} value={r.name} placeholder="name" onChange={e => update(i, { name: e.target.value })} aria-label={`Variable ${i + 1} name`} />
-          {(['lower', 'upper', 'initial'] as const).map(k => (
+          {(start ? ['lower', 'upper', 'initial'] as const : ['lower', 'upper'] as const).map(k => (
             <label key={k} className="flex items-center gap-1 text-2xs text-ink-2">
               {k === 'initial' ? 'Start' : k === 'lower' ? 'Lower' : 'Upper'}
               <input className={`${cell} w-24`} type="number" step="any" value={String(r[k] ?? '')}

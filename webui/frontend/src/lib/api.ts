@@ -17,6 +17,8 @@ export type WorkflowFieldKind = 'model' | 'variables' | 'bounds' | 'constants' |
 export interface WorkflowField {
   name: string; label: string; kind: WorkflowFieldKind; default: unknown; help: string; required: boolean
   choices?: { value: string; label: string }[]; min?: number; max?: number; distributions?: string[]; source?: string
+  /** bounds fields: false hides the starting value (e.g. a genetic algorithm has none) */
+  start?: boolean
 }
 export interface WorkflowInfo {
   id: string; title: string; category: string; summary: string; description: string; steps: string[]
