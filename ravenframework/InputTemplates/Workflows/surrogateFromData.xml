@@ -1,0 +1,96 @@
+<?xml version="1.0" ?>
+<!-- Skeleton of the SurrogateFromData workflow template, filled by SurrogateFromData.py.
+     Cross-validation retrains its ROM once per fold and refuses a trained ROM, so it gets its own copy
+     (cvSurrogate); the exported surrogate is trained once on all the rows.
+     VariableGroups must not share a name with an entity: RAVEN expands group names wherever they appear. -->
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>surrogateFromData</WorkingDir>
+    <Sequence>load, crossValidate, train, exportSurrogate</Sequence>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables"/>
+    <Group name="outputVariables"/>
+    <Group name="scoreVariables"/>
+  </VariableGroups>
+
+  <Files>
+    <Input name="dataFile" type="">data.csv</Input>
+    <Input name="surrogateFile" type="">surrogate.pk</Input>
+  </Files>
+
+  <Models>
+    <ROM name="surrogate" subType="GaussianProcessRegressor">
+      <Features/>
+      <Target/>
+    </ROM>
+    <ROM name="cvSurrogate" subType="GaussianProcessRegressor">
+      <Features/>
+      <Target/>
+    </ROM>
+    <PostProcessor name="crossValidation" subType="CrossValidation">
+      <SciKitLearn>
+        <SKLtype>KFold</SKLtype>
+        <n_splits>5</n_splits>
+        <shuffle>True</shuffle>
+        <random_state>42</random_state>
+      </SciKitLearn>
+      <Metric class="Metrics" type="Metric">r2</Metric>
+      <Metric class="Metrics" type="Metric">mae</Metric>
+      <Metric class="Metrics" type="Metric">mse</Metric>
+    </PostProcessor>
+  </Models>
+
+  <Metrics>
+    <Metric name="r2" subType="SKL">
+      <metricType>regression|r2_score</metricType>
+    </Metric>
+    <Metric name="mae" subType="SKL">
+      <metricType>regression|mean_absolute_error</metricType>
+    </Metric>
+    <Metric name="mse" subType="SKL">
+      <metricType>regression|mean_squared_error</metricType>
+    </Metric>
+  </Metrics>
+
+  <Steps>
+    <IOStep name="load">
+      <Input class="Files" type="">dataFile</Input>
+      <Output class="DataObjects" type="PointSet">data</Output>
+    </IOStep>
+    <PostProcess name="crossValidate">
+      <Input class="DataObjects" type="PointSet">data</Input>
+      <Input class="Models" type="ROM">cvSurrogate</Input>
+      <Model class="Models" type="PostProcessor">crossValidation</Model>
+      <Output class="DataObjects" type="PointSet">scoreData</Output>
+      <Output class="OutStreams" type="Print">cv_scores</Output>
+    </PostProcess>
+    <RomTrainer name="train">
+      <Input class="DataObjects" type="PointSet">data</Input>
+      <Output class="Models" type="ROM">surrogate</Output>
+    </RomTrainer>
+    <IOStep name="exportSurrogate">
+      <Input class="Models" type="ROM">surrogate</Input>
+      <Output class="Files" type="">surrogateFile</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="data">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="scoreData">
+      <Input>RAVEN_CV_ID</Input>
+      <Output>scoreVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="cv_scores">
+      <type>csv</type>
+      <source>scoreData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

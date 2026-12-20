@@ -118,6 +118,18 @@ rejects('geneticAlgorithm', dict(GA, objectives=['y', 'z'], goals='min, max, min
 rejects('geneticAlgorithm', dict(GA, goals='lowest'), 'goals')
 rejects('geneticAlgorithm', dict(GA, populationSize=2), 'populationSize')
 
+SFD = {'data': 'runs.csv', 'inputs': 'a, b', 'outputs': 'c'}
+sfd = Workflows.build('surrogateFromData', dict(SFD, surrogate='SVR', folds=4))
+check(sfd.find("Files/Input[@name='dataFile']").text == '../runs.csv', 'data path relative to the results folder')
+check(all(r.get('subType') == 'SVR' and r.find('Target').text == 'c' and r.find('kernel') is not None
+          for r in sfd.findall('Models/ROM')), 'both ROMs (cross-validation and export) get the surrogate')
+check(sfd.find('Models/PostProcessor/SciKitLearn/n_splits').text == '4', 'number of folds')
+check(sfd.find("VariableGroups/Group[@name='scoreVariables']").text == 'cv_r2_c, cv_mae_c, cv_mse_c',
+      'cross-validation score names')
+rejects('surrogateFromData', dict(SFD, data=' '), 'data')
+rejects('surrogateFromData', dict(SFD, outputs='c, a'), 'outputs')
+rejects('surrogateFromData', dict(SFD, folds=1), 'folds')
+
 BO = dict(GA, objective='y', initialSamples=6, limit=12)
 del BO['objectives']
 bo = Workflows.build('bayesianOptimization', BO)

@@ -13,7 +13,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 
 export interface Example { id: string; title: string; section: string; description: string; blocks: string[]; entities: number }
 // RAVEN's workflow templates (ravenframework/InputTemplates/Workflows): a gallery card and its form
-export type WorkflowFieldKind = 'model' | 'variables' | 'bounds' | 'constants' | 'names' | 'int' | 'float' | 'text' | 'bool' | 'choice'
+export type WorkflowFieldKind = 'model' | 'data' | 'variables' | 'bounds' | 'constants' | 'names' | 'int' | 'float' | 'text' | 'bool' | 'choice'
 export interface WorkflowField {
   name: string; label: string; kind: WorkflowFieldKind; default: unknown; help: string; required: boolean
   choices?: { value: string; label: string }[]; min?: number; max?: number; distributions?: string[]; source?: string
@@ -25,6 +25,7 @@ export interface WorkflowInfo {
   fields: WorkflowField[]; distributions: Record<string, { name: string; label: string; default: number }[]>
 }
 export interface WorkflowModel { file: string; inputs: string[]; outputs: string[] }
+export interface WorkflowData { file: string; columns: string[] }
 export interface WorkflowBuilt { xml: string; name: string; dir: string | null; validation: ValidationResult; warnings: string[] }
 export type WorkflowResult = { ok: true; built: WorkflowBuilt } | { ok: false; field: string | null; message: string }
 export interface EnvCheck {
@@ -98,6 +99,7 @@ export const api = {
   examples: () => get<Example[]>('/api/examples'),
   workflows: () => get<WorkflowInfo[]>('/api/workflows'),
   workflowModels: (dir: string) => get<WorkflowModel[]>(`/api/workflows/models?dir=${encodeURIComponent(dir)}`),
+  workflowData: (dir: string) => get<WorkflowData[]>(`/api/workflows/data?dir=${encodeURIComponent(dir)}`),
   // a wrong answer comes back as {field, message} (HTTP 422), so the form can mark the field
   buildWorkflow: async (id: string, answers: Record<string, unknown>, dir: string | null): Promise<WorkflowResult> => {
     const r = await fetch(`/api/workflows/${encodeURIComponent(id)}`, {

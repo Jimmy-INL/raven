@@ -4,9 +4,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import {
-  Activity, ArrowUp, BrainCircuit, ChevronRight, Folder, Grid3x3, Plus, Sigma, Target, Trash2, Waypoints, Wand2, X,
+  Activity, ArrowUp, BrainCircuit, ChevronRight, Crosshair, Dna, FileSpreadsheet, Folder, Grid3x3, Plus, Sigma, Target,
+  Trash2, Waypoints, Wand2, X,
 } from 'lucide-react'
-import { api, type WorkflowField, type WorkflowInfo, type WorkflowModel } from '../lib/api'
+import { api, type WorkflowData, type WorkflowField, type WorkflowInfo, type WorkflowModel } from '../lib/api'
 import { useDeck } from '../lib/store'
 import { parseXML } from '../lib/deck'
 
@@ -17,7 +18,8 @@ interface Constant { name: string; value: number | string }
 
 const ICONS: Record<string, typeof Sigma> = {
   uncertaintyPropagation: Sigma, sensitivity: Activity, designOfExperiments: Grid3x3,
-  surrogateTraining: BrainCircuit, sparseGridCollocation: Waypoints, optimization: Target,
+  surrogateTraining: BrainCircuit, surrogateFromData: FileSpreadsheet, sparseGridCollocation: Waypoints,
+  optimization: Target, geneticAlgorithm: Dna, bayesianOptimization: Crosshair,
 }
 
 export function newVariable(info: WorkflowInfo, field: WorkflowField, name = ''): Variable {
@@ -32,7 +34,7 @@ export function defaultAnswers(info: WorkflowInfo): Answers {
     else if (f.kind === 'bounds') out[f.name] = []
     else if (f.kind === 'constants') out[f.name] = []
     else if (f.kind === 'names') out[f.name] = Array.isArray(f.default) ? (f.default as string[]).join(', ') : ''
-    else if (f.kind === 'model') out[f.name] = ''
+    else if (f.kind === 'model' || f.kind === 'data') out[f.name] = ''
     else out[f.name] = f.default ?? ''
   }
   return out
@@ -52,12 +54,24 @@ export function applyModel(info: WorkflowInfo, answers: Answers, model: Workflow
   return next
 }
 
+// a CSV picked from the folder: its last column becomes the output, the others the inputs, in the empty
+// fields only (the user's edits are kept)
+export function applyData(info: WorkflowInfo, answers: Answers, data: WorkflowData, name: string): Answers {
+  const next: Answers = { ...answers, [name]: data.file }
+  const split: Record<string, string[]> = { inputs: data.columns.slice(0, -1), outputs: data.columns.slice(-1) }
+  for (const f of info.fields) {
+    if (f.kind === 'names' && f.name in split && !answers[f.name]) next[f.name] = split[f.name].join(', ')
+  }
+  return next
+}
+
 export default function Workflows({ onClose }: { onClose: () => void }) {
   const [list, setList] = useState<WorkflowInfo[] | null>(null)
   const [wid, setWid] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Answers>({})
   const [dir, setDir] = useState('')
   const [models, setModels] = useState<WorkflowModel[]>([])
+  const [datasets, setDatasets] = useState<WorkflowData[]>([])
   const [error, setError] = useState<{ field: string | null; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const setDeck = useDeck(s => s.setDeck)
@@ -76,8 +90,11 @@ export default function Workflows({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', k)
   }, [onClose])
   useEffect(() => {
-    if (!dir) { setModels([]); return }
-    const t = setTimeout(() => api.workflowModels(dir).then(setModels).catch(() => setModels([])), 250)
+    if (!dir) { setModels([]); setDatasets([]); return }
+    const t = setTimeout(() => {
+      api.workflowModels(dir).then(setModels).catch(() => setModels([]))
+      api.workflowData(dir).then(setDatasets).catch(() => setDatasets([]))
+    }, 250)
     return () => clearTimeout(t)
   }, [dir])
 
@@ -169,7 +186,8 @@ export default function Workflows({ onClose }: { onClose: () => void }) {
                   {info.fields.map(f => (
                     <FieldRow key={f.name} field={f} error={error?.field === f.name ? error.message : null}>
                       <FieldInput info={info} field={f} answers={answers} set={set} models={models}
-                        onModel={m => setAnswers(a => applyModel(info, a, m))} />
+                        onModel={m => setAnswers(a => applyModel(info, a, m))} datasets={datasets}
+                        onData={d => setAnswers(a => applyData(info, a, d, f.name))} />
                     </FieldRow>
                   ))}
                 </div>
@@ -236,15 +254,18 @@ function FolderField({ dir, setDir }: { dir: string; setDir: (d: string) => void
   )
 }
 
-function FieldInput({ info, field, answers, set, models, onModel }: {
+function FieldInput({ info, field, answers, set, models, onModel, datasets, onData }: {
   info: WorkflowInfo; field: WorkflowField; answers: Answers; set: (name: string, value: unknown) => void
   models: WorkflowModel[]; onModel: (m: WorkflowModel) => void
+  datasets: WorkflowData[]; onData: (d: WorkflowData) => void
 }) {
   const value = answers[field.name]
   const label = { 'aria-label': field.label }
   switch (field.kind) {
     case 'model':
       return <ModelInput value={String(value ?? '')} models={models} set={v => set(field.name, v)} onModel={onModel} />
+    case 'data':
+      return <DataInput value={String(value ?? '')} datasets={datasets} set={v => set(field.name, v)} onData={onData} />
     case 'variables':
       return <VariablesInput info={info} field={field} rows={(value as Variable[]) ?? []} set={v => set(field.name, v)} />
     case 'bounds':
@@ -303,6 +324,29 @@ function ModelInput({ value, models, set, onModel }: {
         <p className="mt-1 text-xs text-ink-2">
           Reads <span className="font-code text-ink">{found.inputs.join(', ') || '(none found)'}</span>, sets{' '}
           <span className="font-code text-ink">{found.outputs.join(', ') || '(none found)'}</span>.
+        </p>
+      )}
+    </div>
+  )
+}
+
+function DataInput({ value, datasets, set, onData }: {
+  value: string; datasets: WorkflowData[]; set: (v: string) => void; onData: (d: WorkflowData) => void
+}) {
+  const listId = useRef(`data-${Math.random().toString(36).slice(2)}`).current
+  const pick = (v: string) => {
+    const d = datasets.find(x => x.file === v)
+    if (d) onData(d); else set(v)
+  }
+  const found = datasets.find(d => d.file === value)
+  return (
+    <div>
+      <input className="field-code" list={listId} value={value} onChange={e => pick(e.target.value)}
+        placeholder={datasets.length ? `${datasets.length} CSV files in this folder` : 'data.csv'} aria-label="Data file" />
+      <datalist id={listId}>{datasets.map(d => <option key={d.file} value={d.file}>{d.columns.join(', ')}</option>)}</datalist>
+      {found && (
+        <p className="mt-1 text-xs text-ink-2">
+          Columns <span className="font-code text-ink">{found.columns.join(', ')}</span>.
         </p>
       )}
     </div>

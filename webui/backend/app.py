@@ -245,6 +245,15 @@ def workflowModels(dir: str = ''):
   return workflowsModule.models(dir) if dir else []
 
 
+@app.get('/api/workflows/data')
+def workflowData(dir: str = ''):
+  """
+    @ In, dir, str, the deck folder
+    @ Out, list, CSV files in it, with the columns of their header row
+  """
+  return workflowsModule.datasets(dir) if dir else []
+
+
 class WorkflowRequest(BaseModel):
   """ Answers to a workflow's form, and the folder the deck will live in. """
   answers: dict

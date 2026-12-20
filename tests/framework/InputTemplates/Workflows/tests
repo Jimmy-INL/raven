@@ -11,7 +11,7 @@
     input = makeWorkflows.py
     [./decks]
       type = XML
-      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml bayesianOptimization.xml geneticAlgorithmPareto.xml'
+      output = 'uncertaintyPropagation.xml sensitivity.xml designOfExperiments.xml surrogateTraining.xml surrogateFromData.xml sparseGridCollocation.xml optimization.xml geneticAlgorithm.xml bayesianOptimization.xml geneticAlgorithmPareto.xml'
     [../]
   [../]
 
@@ -61,6 +61,21 @@
       type = UnorderedCSV
       output = 'SurrogateTraining/score.csv SurrogateTraining/validation_model.csv'
       rel_err = 1e-4
+    [../]
+  [../]
+
+  [./Workflows_surrogateFromData]
+    # Gaussian process on 40 rows of a CSV (y = 1 + x1 + 2 x2^2 + 0.5 sin(3 x1), z = x1 x2), 5-fold
+    # cross-validation (R2 above 0.997 on every fold); also checks the surrogate is saved
+    type = RavenFramework
+    input = surrogateFromData.xml
+    prereq = Workflows_build
+    output = 'SurrogateFromData/surrogate.pk'
+    [./csv]
+      type = OrderedCSV
+      output = 'SurrogateFromData/cv_scores.csv'
+      rel_err = 1e-3
+      zero_threshold = 1e-5
     [../]
   [../]
 

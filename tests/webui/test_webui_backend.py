@@ -352,3 +352,24 @@ def testWorkflowCatalogAndBuild(tmp_path):
   wrong = client.post('/api/workflows/uncertaintyPropagation', json={'answers': dict(answers, samples=1)})
   assert wrong.status_code == 422 and wrong.json()['detail']['field'] == 'samples'
   assert client.post('/api/workflows/nope', json={'answers': {}}).status_code == 404
+
+
+def testWorkflowDataListsCsvColumns(tmp_path):
+  (tmp_path / 'runs.csv').write_text('x1, x2,y\n1,2,3\n')
+  (tmp_path / 'sub').mkdir()
+  (tmp_path / 'sub' / 'more.csv').write_text('a,b\n')
+  (tmp_path / 'empty.csv').write_text('')
+  found = client.get('/api/workflows/data', params={'dir': str(tmp_path)}).json()
+  assert found == [{'file': 'runs.csv', 'columns': ['x1', 'x2', 'y']}, {'file': 'sub/more.csv', 'columns': ['a', 'b']}]
+  assert client.get('/api/workflows/data').json() == []
+
+
+def testWorkflowBuildWarnsOfMissingData(tmp_path):
+  answers = {'data': 'runs.csv', 'inputs': 'x1', 'outputs': 'y'}
+  built = client.post('/api/workflows/surrogateFromData', json={'answers': answers, 'dir': str(tmp_path)}).json()
+  assert any('runs.csv' in w for w in built['warnings'])
+  (tmp_path / 'runs.csv').write_text('x1,y\n1,2\n')
+  built = client.post('/api/workflows/surrogateFromData', json={'answers': answers, 'dir': str(tmp_path)}).json()
+  assert built['warnings'] == []
+  wrong = client.post('/api/workflows/surrogateFromData', json={'answers': dict(answers, outputs='x1'), 'dir': None})
+  assert wrong.status_code == 422 and wrong.json()['detail']['field'] == 'outputs'

@@ -1,0 +1,91 @@
+<Simulation verbosity="quiet">
+  <RunInfo>
+    <WorkingDir>SurrogateFromData</WorkingDir>
+    <Sequence>load, crossValidate, train, exportSurrogate</Sequence>
+  </RunInfo>
+
+  <VariableGroups>
+    <Group name="inputVariables">x1, x2</Group>
+    <Group name="outputVariables">y, z</Group>
+    <Group name="scoreVariables">cv_r2_y, cv_r2_z, cv_mae_y, cv_mae_z, cv_mse_y, cv_mse_z</Group>
+  </VariableGroups>
+
+  <Files>
+    <Input name="dataFile" type="">../data/runs.csv</Input>
+    <Input name="surrogateFile" type="">surrogate.pk</Input>
+  </Files>
+
+  <Models>
+    <ROM name="surrogate" subType="GaussianProcessRegressor">
+      <Features>x1, x2</Features>
+      <Target>y, z</Target>
+    </ROM>
+    <ROM name="cvSurrogate" subType="GaussianProcessRegressor">
+      <Features>x1, x2</Features>
+      <Target>y, z</Target>
+    </ROM>
+    <PostProcessor name="crossValidation" subType="CrossValidation">
+      <SciKitLearn>
+        <SKLtype>KFold</SKLtype>
+        <n_splits>5</n_splits>
+        <shuffle>True</shuffle>
+        <random_state>42</random_state>
+      </SciKitLearn>
+      <Metric class="Metrics" type="Metric">r2</Metric>
+      <Metric class="Metrics" type="Metric">mae</Metric>
+      <Metric class="Metrics" type="Metric">mse</Metric>
+    </PostProcessor>
+  </Models>
+
+  <Metrics>
+    <Metric name="r2" subType="SKL">
+      <metricType>regression|r2_score</metricType>
+    </Metric>
+    <Metric name="mae" subType="SKL">
+      <metricType>regression|mean_absolute_error</metricType>
+    </Metric>
+    <Metric name="mse" subType="SKL">
+      <metricType>regression|mean_squared_error</metricType>
+    </Metric>
+  </Metrics>
+
+  <Steps>
+    <IOStep name="load">
+      <Input class="Files" type="">dataFile</Input>
+      <Output class="DataObjects" type="PointSet">data</Output>
+    </IOStep>
+    <PostProcess name="crossValidate">
+      <Input class="DataObjects" type="PointSet">data</Input>
+      <Input class="Models" type="ROM">cvSurrogate</Input>
+      <Model class="Models" type="PostProcessor">crossValidation</Model>
+      <Output class="DataObjects" type="PointSet">scoreData</Output>
+      <Output class="OutStreams" type="Print">cv_scores</Output>
+    </PostProcess>
+    <RomTrainer name="train">
+      <Input class="DataObjects" type="PointSet">data</Input>
+      <Output class="Models" type="ROM">surrogate</Output>
+    </RomTrainer>
+    <IOStep name="exportSurrogate">
+      <Input class="Models" type="ROM">surrogate</Input>
+      <Output class="Files" type="">surrogateFile</Output>
+    </IOStep>
+  </Steps>
+
+  <DataObjects>
+    <PointSet name="data">
+      <Input>inputVariables</Input>
+      <Output>outputVariables</Output>
+    </PointSet>
+    <PointSet name="scoreData">
+      <Input>RAVEN_CV_ID</Input>
+      <Output>scoreVariables</Output>
+    </PointSet>
+  </DataObjects>
+
+  <OutStreams>
+    <Print name="cv_scores">
+      <type>csv</type>
+      <source>scoreData</source>
+    </Print>
+  </OutStreams>
+</Simulation>

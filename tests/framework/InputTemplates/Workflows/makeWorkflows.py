@@ -45,6 +45,8 @@ ANSWERS = {
                         'validationSamples': 20, 'workingDir': 'SurrogateTraining'},
   # tensor_poly is prod(1 + x_i): with x_i uniform on [-1, 1], a total-degree-3 expansion is exact
   # (mean 1, variance (4/3)**3 - 1 = 1.370370...), so the score must be perfect
+  'surrogateFromData': {'data': 'data/runs.csv', 'inputs': 'x1, x2', 'outputs': 'y, z', 'folds': 5,
+                        'workingDir': 'SurrogateFromData'},
   'sparseGridCollocation': {'model': '../../AnalyticModels/tensor_poly.py',
                             'variables': [{'name': f'x{i}', 'distribution': 'Uniform',
                                            'params': {'lowerBound': -1, 'upperBound': 1}} for i in (1, 2, 3)],

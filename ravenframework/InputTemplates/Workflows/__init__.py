@@ -25,6 +25,7 @@ from .UncertaintyPropagation import UncertaintyPropagation
 from .Sensitivity import Sensitivity
 from .DesignOfExperiments import DesignOfExperiments
 from .SurrogateTraining import SurrogateTraining
+from .SurrogateFromData import SurrogateFromData
 from .SparseGridCollocation import SparseGridCollocation
 from .Optimization import Optimization
 from .GeneticAlgorithm import GeneticAlgorithm
@@ -32,8 +33,8 @@ from .BayesianOptimization import BayesianOptimization
 
 # gallery order
 WORKFLOWS = {cls.wid: cls for cls in (UncertaintyPropagation, Sensitivity, DesignOfExperiments,
-                                      SurrogateTraining, SparseGridCollocation, Optimization, GeneticAlgorithm,
-                                      BayesianOptimization)}
+                                      SurrogateTraining, SurrogateFromData, SparseGridCollocation,
+                                      Optimization, GeneticAlgorithm, BayesianOptimization)}
 
 
 def catalog():

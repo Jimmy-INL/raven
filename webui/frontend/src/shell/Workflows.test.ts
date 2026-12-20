@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyModel, defaultAnswers, newVariable } from './Workflows'
+import { applyData, applyModel, defaultAnswers, newVariable } from './Workflows'
 import type { WorkflowInfo } from '../lib/api'
 
 const distributions = {
@@ -52,6 +52,21 @@ describe('workflow form', () => {
     const a = applyModel(opt, defaultAnswers(opt), model)
     expect(a.variables).toEqual([{ name: 'a', lower: 0, upper: 1, initial: '' }, { name: 'b', lower: 0, upper: 1, initial: '' }])
     expect(a.objective).toBe('y')
+  })
+
+  it('splits a picked CSV into inputs and the last column as output, keeping typed fields', () => {
+    const fromData: WorkflowInfo = {
+      ...uq, id: 'surrogateFromData',
+      fields: [
+        { name: 'data', label: 'Data', kind: 'data', default: null, help: '', required: true },
+        { name: 'inputs', label: 'Inputs', kind: 'names', default: null, help: '', required: true },
+        { name: 'outputs', label: 'Outputs', kind: 'names', default: null, help: '', required: true },
+      ],
+    }
+    const csv = { file: 'runs/data.csv', columns: ['x1', 'x2', 'y'] }
+    expect(defaultAnswers(fromData).data).toBe('')
+    expect(applyData(fromData, defaultAnswers(fromData), csv, 'data')).toEqual({ data: 'runs/data.csv', inputs: 'x1, x2', outputs: 'y' })
+    expect(applyData(fromData, { ...defaultAnswers(fromData), outputs: 'x2, y' }, csv, 'data').outputs).toBe('x2, y')
   })
 
   it('restricts the distributions a field allows', () => {

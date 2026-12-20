@@ -50,7 +50,7 @@ DISTRIBUTIONS = {
   'LogNormal': [('mean', 'Mean of ln(x)', 0.0), ('sigma', 'Standard deviation of ln(x)', 1.0)],
 }
 
-FIELD_KINDS = ('model', 'variables', 'bounds', 'constants', 'names', 'int', 'float', 'text', 'bool', 'choice')
+FIELD_KINDS = ('model', 'data', 'variables', 'bounds', 'constants', 'names', 'int', 'float', 'text', 'bool', 'choice')
 NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
 
@@ -212,6 +212,10 @@ class WorkflowTemplate(Template):
       if not str(value.get('file', '')).strip():
         raise WorkflowInputError(name, 'give the Python file of the model (it defines run(raven, inputs)).')
       value = {'file': str(value['file']).strip()}
+    elif kind == 'data':
+      value = str(value.get('file', '') if isinstance(value, dict) else value).strip()
+      if not value:
+        raise WorkflowInputError(name, 'give the CSV file of the data (a header row of variable names, then one row per run).')
     elif kind == 'names':
       value = cls._names(name, value)
     elif kind == 'variables':
@@ -328,7 +332,17 @@ class WorkflowTemplate(Template):
       @ In, workingDir, str, the deck's WorkingDir, relative to the deck folder
       @ Out, path, str, the model file relative to the working directory, without the .py suffix
     """
-    path = modelFile[:-3] if modelFile.endswith('.py') else modelFile
+    return WorkflowTemplate._relPath(modelFile[:-3] if modelFile.endswith('.py') else modelFile, workingDir)
+
+  @staticmethod
+  def _relPath(path, workingDir):
+    """
+      RAVEN resolves model modules and Files against the working directory; the form gives paths
+      relative to the deck folder.
+      @ In, path, str, a path relative to the deck folder (or absolute)
+      @ In, workingDir, str, the deck's WorkingDir, relative to the deck folder
+      @ Out, path, str, the same file relative to the working directory
+    """
     if posixpath.isabs(path) or re.match(r'^[A-Za-z]:[\\/]', path):
       return path
     return posixpath.relpath(posixpath.normpath(path), posixpath.normpath(workingDir or '.'))
@@ -466,6 +480,15 @@ class WorkflowTemplate(Template):
     return field('model', 'Model', 'model',
                  help='A Python file next to the deck that defines run(raven, inputs): it reads the inputs '
                       'as raven.<name> and sets each output as raven.<name>.')
+
+  @staticmethod
+  def dataField():
+    """
+      @ In, None
+      @ Out, spec, dict, the data field
+    """
+    return field('data', 'Data', 'data',
+                 help='A CSV file next to the deck: a header row of variable names, then one row per run.')
 
   @staticmethod
   def outputsField(default=None):

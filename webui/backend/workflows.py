@@ -19,6 +19,7 @@
   @author: Mohammad Abdo (@Jimmy-INL)
 """
 import ast
+import csv
 from pathlib import Path
 
 from ravenframework.InputTemplates import Workflows
@@ -88,6 +89,30 @@ def models(folder):
   return found
 
 
+def datasets(folder):
+  """
+    The CSV files in a folder and its subfolders (one level), with their columns, for the form's data
+    picker. Only the header row is read.
+    @ In, folder, str, the deck folder
+    @ Out, list, [{'file': path relative to the folder, 'columns'}]
+  """
+  root = Path(folder).expanduser()
+  if not root.is_dir():
+    return []
+  found = []
+  candidates = sorted(root.glob('*.csv')) + sorted(root.glob('*/*.csv'))
+  for path in candidates[:MAX_MODELS]:
+    try:
+      with open(path, newline='', encoding='utf-8') as handle:
+        header = next(csv.reader(handle), [])
+    except (OSError, UnicodeDecodeError, csv.Error):
+      continue
+    columns = [c.strip() for c in header if c.strip()]
+    if columns:
+      found.append({'file': path.relative_to(root).as_posix(), 'columns': columns})
+  return found
+
+
 def build(wid, answers, folder=None):
   """
     The deck for these answers, validated with RAVEN's InputData specs.
@@ -103,8 +128,11 @@ def build(wid, answers, folder=None):
   modelFile = model.get('file') if isinstance(model, dict) else model
   if folder and modelFile and not (Path(folder).expanduser() / modelFile).is_file():
     warnings.append(f'The model file {modelFile} is not in {folder}; RAVEN will not find it when the deck runs.')
+  dataFile = (answers or {}).get('data')
+  if folder and isinstance(dataFile, str) and dataFile.strip() and not (Path(folder).expanduser() / dataFile.strip()).is_file():
+    warnings.append(f'The data file {dataFile.strip()} is not in {folder}; RAVEN will not find it when the deck runs.')
   return {'xml': xml, 'name': f'{wid}.xml', 'dir': folder, 'validation': validateDeck(xml, folder),
           'warnings': warnings}
 
 
-__all__ = ['catalog', 'models', 'build', 'WorkflowInputError']
+__all__ = ['catalog', 'models', 'datasets', 'build', 'WorkflowInputError']
