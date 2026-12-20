@@ -264,10 +264,25 @@ the language server and a command line can all use them and rook tests them.
   routes, the gallery and generated form (`webui/frontend/src/shell/Workflows.tsx`), a model scan that
   fills inputs and outputs from the chosen model, and `e2e/workflows.mjs`. A built deck runs from its
   folder through Studio's run route.
-- Next: genetic algorithm and time-dependent variants, workflows from existing data (CSV), a results
-  preset per workflow in the Results view (e.g. statistics table, surrogate parity plot).
+- POEM was a reference only (minimum inputs per analysis type; nothing imports or calls it). The set goes
+  beyond it (decided 2026-12-19).
+- Done 2026-12-20 (local commits on `studio_workflows`, not pushed): genetic algorithm (one objective, or
+  NSGA-II for several), Bayesian optimization, surrogate from data (CSV, k-fold cross-validation),
+  clustering (k-means, Gaussian mixture), time-dependent UQ and sensitivity (optional time variable:
+  HistorySets, statistics at each time). A `data` field kind: the form lists the folder's CSV files with
+  their columns (`GET /api/workflows/data`) and fills inputs and outputs. 16 rook tests, 94 form checks,
+  25 backend tests, `e2e/workflowData.mjs`.
+- RAVEN bugs found on the way, each on its own branch off devel and cherry-picked here (not pushed, no
+  issue or PR yet): `fix_ga_default_convergence` (GA and NSGA-II crash without `<convergence>`),
+  `fix_datamining_center_labels` (cluster centers and mixture means labelled with the algorithm's index,
+  not the samples' renumbered labels; regolds Agglomerative and GaussianMixture).
+- Blocked on a decision: limit surface / failure probability and TSA synthetic histories each need a
+  second file next to the deck (an External Function goal `.py` returning +1/-1; a HistorySet index CSV).
+  Options: templates return extra files that Studio writes with the deck, or RAVEN ships generic helpers.
+- Next: a results preset per workflow in the Results view (statistics table, surrogate parity plot,
+  Pareto front, cluster scatter, statistics over time).
 - Open: should plugins contribute workflows through the plugin hook (e.g. a plugin's own optimization
-  study)? Proposed yes, same `STUDIO_API` contract, after the RAVEN set works.
+  study, BayCal calibration)? Proposed yes, same `STUDIO_API` contract, after the RAVEN set works.
 
 ## 7. Plugin input schemas (postponed 2026-12-16)
 
