@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>BayesianOptimization</WorkingDir>
-    <Sequence>optimize, best, writeSolution</Sequence>
+    <Sequence>optimize, best, writeSolution, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -115,6 +115,10 @@
       <Output class="OutStreams" type="Print">evaluations</Output>
       <Output class="OutStreams" type="Print">best</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">evaluations</Input>
+      <Output class="OutStreams" type="Plot">evaluationsPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -148,5 +152,25 @@
       <source>bestPoint</source>
       <what>input, output</what>
     </Print>
+    <Plot name="evaluationsPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>x</xlabel>
+        <ylabel>y</ylabel>
+        <plot>
+          <type>scatter</type>
+          <x>evaluations|Input|x</x>
+          <y>evaluations|Input|y</y>
+          <colorMap>evaluations|Output|ans</colorMap>
+          <cmap>cool</cmap>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>Model runs (initial design and the optimizer)</text>
+        </title>
+      </actions>
+      <filename>evaluations</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

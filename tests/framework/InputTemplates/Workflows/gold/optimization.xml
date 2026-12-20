@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>Optimization</WorkingDir>
-    <Sequence>optimize, writeSolution</Sequence>
+    <Sequence>optimize, writeSolution, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -76,6 +76,10 @@
       <Output class="OutStreams" type="Print">solution</Output>
       <Output class="OutStreams" type="Print">evaluations</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">solutionData</Input>
+      <Output class="OutStreams" type="Plot">convergencePlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -100,5 +104,39 @@
       <source>evaluations</source>
       <what>input, output</what>
     </Print>
+    <Plot name="convergencePlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <gridSpace>1 2</gridSpace>
+        <plot>
+          <type>line</type>
+          <x>solutionData|Output|iteration</x>
+          <y>solutionData|Output|ans</y>
+          <gridLocation>
+            <x>0</x>
+            <y>0</y>
+          </gridLocation>
+          <xlabel>iteration</xlabel>
+          <ylabel>ans</ylabel>
+        </plot>
+        <plot>
+          <type>line</type>
+          <x>solutionData|Output|x</x>
+          <y>solutionData|Output|y</y>
+          <gridLocation>
+            <x>0</x>
+            <y>1</y>
+          </gridLocation>
+          <xlabel>x</xlabel>
+          <ylabel>y</ylabel>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text> </text>
+        </title>
+      </actions>
+      <filename>convergence</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

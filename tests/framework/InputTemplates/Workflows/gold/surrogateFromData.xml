@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>SurrogateFromData</WorkingDir>
-    <Sequence>load, crossValidate, train, exportSurrogate</Sequence>
+    <Sequence>load, crossValidate, train, exportSurrogate, plot</Sequence>
   </RunInfo>
 
   <VariableGroups>
@@ -69,6 +69,10 @@
       <Input class="Models" type="ROM">surrogate</Input>
       <Output class="Files" type="">surrogateFile</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">scoreData</Input>
+      <Output class="OutStreams" type="Plot">crossValidationPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -87,5 +91,39 @@
       <type>csv</type>
       <source>scoreData</source>
     </Print>
+    <Plot name="crossValidationPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <gridSpace>1 2</gridSpace>
+        <plot>
+          <type>scatter</type>
+          <x>scoreData|Input|RAVEN_CV_ID</x>
+          <y>scoreData|Output|cv_r2_y</y>
+          <gridLocation>
+            <x>0</x>
+            <y>0</y>
+          </gridLocation>
+          <xlabel>fold</xlabel>
+          <ylabel>R2 of y</ylabel>
+        </plot>
+        <plot>
+          <type>scatter</type>
+          <x>scoreData|Input|RAVEN_CV_ID</x>
+          <y>scoreData|Output|cv_r2_z</y>
+          <gridLocation>
+            <x>0</x>
+            <y>1</y>
+          </gridLocation>
+          <xlabel>fold</xlabel>
+          <ylabel>R2 of z</ylabel>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text> </text>
+        </title>
+      </actions>
+      <filename>crossValidation</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

@@ -95,4 +95,17 @@ class UncertaintyPropagation(WorkflowTemplate):
     self._setStepSampler(deck, 'sample', 'sampler', samplerType)
     if pivot:
       self._makeTimeDependent(deck, pivot, ['samples', 'statisticsData'], ['statisticsPP'])
+    if pivot:
+      # each output over time: the mean and the 5-95% band, and every run's history
+      stat = [{'type': 'line', 'x': f'statisticsData|Output|{pivot}', 'y': f'statisticsData|Output|{p}_{o}',
+               'xlabel': pivot, 'ylabel': o} for o in outputs[:3] for p in ('mean', 'percentile_5', 'percentile_95')]
+      runs = [{'type': 'line', 'x': f'samples|Output|{pivot}', 'y': f'samples|Output|{o}', 'xlabel': pivot, 'ylabel': o}
+              for o in outputs[:9]]
+      plots = [(f'statistics_{o}', f'{o}: mean and 5th, 95th percentiles', stat[3 * k:3 * k + 3], True)
+               for k, o in enumerate(outputs[:3])] + [('histories', 'Every run', runs)]
+    else:
+      plots = [('distributions', 'Output distributions',
+                [{'type': 'histogram', 'x': f'samples|Output|{o}', 'xlabel': o, 'ylabel': 'runs', 'nodes': {'bins': 20}}
+                 for o in outputs[:9]])]
+    self._addPlots(deck, plots)
     return deck

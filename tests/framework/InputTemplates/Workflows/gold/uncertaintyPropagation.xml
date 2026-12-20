@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>UncertaintyPropagation</WorkingDir>
-    <Sequence>sample, statistics, writeSamples</Sequence>
+    <Sequence>sample, statistics, writeSamples, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -81,6 +81,10 @@
       <Input class="DataObjects" type="PointSet">samples</Input>
       <Output class="OutStreams" type="Print">samples</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Output class="OutStreams" type="Plot">distributionsPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -107,5 +111,23 @@
       <type>csv</type>
       <source>statisticsData</source>
     </Print>
+    <Plot name="distributionsPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>ans</xlabel>
+        <ylabel>runs</ylabel>
+        <plot>
+          <type>histogram</type>
+          <x>samples|Output|ans</x>
+          <bins>20</bins>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>Output distributions</text>
+        </title>
+      </actions>
+      <filename>distributions</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

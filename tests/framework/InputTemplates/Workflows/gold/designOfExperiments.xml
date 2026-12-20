@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>DesignOfExperiments</WorkingDir>
-    <Sequence>sample, writeDesign</Sequence>
+    <Sequence>sample, writeDesign, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -59,6 +59,10 @@
       <Input class="DataObjects" type="PointSet">designData</Input>
       <Output class="OutStreams" type="Print">design</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">designData</Input>
+      <Output class="OutStreams" type="Plot">designPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -78,5 +82,39 @@
       <source>designData</source>
       <what>input</what>
     </Print>
+    <Plot name="designPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <gridSpace>1 2</gridSpace>
+        <plot>
+          <type>scatter</type>
+          <x>designData|Input|x1</x>
+          <y>designData|Input|x2</y>
+          <gridLocation>
+            <x>0</x>
+            <y>0</y>
+          </gridLocation>
+          <xlabel>x1</xlabel>
+          <ylabel>x2</ylabel>
+        </plot>
+        <plot>
+          <type>scatter</type>
+          <x>designData|Input|x1</x>
+          <y>designData|Input|x3</y>
+          <gridLocation>
+            <x>0</x>
+            <y>1</y>
+          </gridLocation>
+          <xlabel>x1</xlabel>
+          <ylabel>x3</ylabel>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text> </text>
+        </title>
+      </actions>
+      <filename>design</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

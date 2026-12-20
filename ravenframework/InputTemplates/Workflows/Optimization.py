@@ -115,4 +115,11 @@ class Optimization(WorkflowTemplate):
     for k, const in enumerate(constants or []):
       opt.insert(anchor + len(variables) + k,
                  xmlUtils.newNode('constant', attrib={'name': const['name']}, text=self._num(const['value'])))
+    panels = [{'type': 'line', 'x': 'solutionData|Output|iteration', 'y': f'solutionData|Output|{objective}',
+               'xlabel': 'iteration', 'ylabel': objective}]
+    if len(names) > 1:
+      # the path of the optimizer through the first two design variables
+      panels.append({'type': 'line', 'x': f'solutionData|Output|{names[0]}', 'y': f'solutionData|Output|{names[1]}',
+                     'xlabel': names[0], 'ylabel': names[1]})
+    self._addPlots(deck, [('convergence', 'Objective by iteration and the path in the design space', panels)])
     return deck

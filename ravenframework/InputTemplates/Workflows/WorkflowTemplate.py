@@ -484,6 +484,79 @@ class WorkflowTemplate(Template):
     for name in postProcessors:
       deck.find(f"Models/PostProcessor[@name='{name}']").insert(0, xmlUtils.newNode('pivotParameter', text=pivot))
 
+  def _addPlots(self, deck, plots):
+    """
+      Plots of the results, written as PNG files (one per plot) by a last step, "plot".
+      @ In, deck, xml.etree.ElementTree.Element, the deck
+      @ In, plots, list, (name, title, panels[, overlay]): name is also the file name; panels is a list of
+        dicts with 'type' (scatter, line, histogram, ...), 'x' and optionally 'y' (as <data object>|<Input
+        or Output>|<variable>), 'xlabel', 'ylabel', and optionally 'nodes' (other GeneralPlot nodes, e.g.
+        {'colorMap': ...}; a dict value makes nested nodes), and 'at' (a grid cell shared with other
+        panels, drawn on the same axes). Panels are laid out in a grid of up to three columns, or all
+        drawn on the same axes when overlay is True. RAVEN takes x and y of one panel from one data object.
+      @ Out, None
+    """
+    if not plots:
+      return
+    kinds = {node.get('name'): node.tag for node in deck.find('DataObjects')}
+    sources = []
+    outStreams = deck.find('OutStreams')
+    for name, title, panels, *rest in plots:
+      overlay = bool(rest and rest[0])
+      cells = [panel.get('at', k) for k, panel in enumerate(panels)]
+      grid = len(set(cells)) > 1 and not overlay
+      # the entity is <name>Plot (a Print may already be called <name>); the file is <name>.png
+      plot = xmlUtils.newNode('Plot', attrib={'name': f'{name}Plot', 'subType': 'GeneralPlot', 'overwrite': 'True'})
+      settings = xmlUtils.newNode('plotSettings')
+      cols = min(3, len(set(cells)))
+      rows = -(-len(set(cells)) // cols)
+      if grid:   # RAVEN's grid is rows x columns, and a gridLocation's x is the row
+        settings.append(xmlUtils.newNode('gridSpace', text=f'{rows} {cols}'))
+      for k, panel in enumerate(panels):
+        node = xmlUtils.newNode('plot')
+        node.append(xmlUtils.newNode('type', text=panel['type']))
+        for axis in ('x', 'y'):
+          if axis in panel:
+            node.append(xmlUtils.newNode(axis, text=panel[axis]))
+            source = panel[axis].split('|')[0]
+            if source not in sources:
+              sources.append(source)
+        for tag, text in panel.get('nodes', {}).items():
+          child = xmlUtils.newNode(tag, text=None if isinstance(text, dict) else str(text))
+          for sub, subText in (text.items() if isinstance(text, dict) else []):
+            child.append(xmlUtils.newNode(sub, text=str(subText)))
+          node.append(child)
+        if grid:
+          where = xmlUtils.newNode('gridLocation')
+          where.append(xmlUtils.newNode('x', text=str(cells[k] // cols)))
+          where.append(xmlUtils.newNode('y', text=str(cells[k] % cols)))
+          node.append(where)
+        # RAVEN reads the axis labels from each grid panel, but from plotSettings for a single set of axes
+        for axis in ('xlabel', 'ylabel'):
+          if panel.get(axis):
+            (node if grid else settings).append(xmlUtils.newNode(axis, text=panel[axis]))
+        settings.append(node)
+      plot.append(settings)
+      actions = xmlUtils.newNode('actions')
+      actions.append(xmlUtils.newNode('how', text='png'))
+      # RAVEN puts a title over one panel of a grid, across its neighbours (and titles a grid with the
+      # entity name when none is given): grids get a blank one
+      heading = xmlUtils.newNode('title')
+      heading.append(xmlUtils.newNode('text', text=' ' if grid else title))
+      actions.append(heading)
+      plot.append(actions)
+      plot.append(xmlUtils.newNode('filename', text=name))
+      outStreams.append(plot)
+    step = xmlUtils.newNode('IOStep', attrib={'name': 'plot'})
+    for source in sources:
+      step.append(xmlUtils.newNode('Input', attrib={'class': 'DataObjects', 'type': kinds.get(source, 'PointSet')},
+                                   text=source))
+    for name, *_ in plots:
+      step.append(xmlUtils.newNode('Output', attrib={'class': 'OutStreams', 'type': 'Plot'}, text=f'{name}Plot'))
+    deck.find('Steps').append(step)
+    sequence = deck.find('RunInfo/Sequence')
+    sequence.text = f'{sequence.text.strip()}, plot'
+
   @staticmethod
   def _setGroup(deck, name, items):
     """

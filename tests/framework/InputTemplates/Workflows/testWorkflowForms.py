@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, *[os.pardir] * 4)))
 from ravenframework.InputTemplates import Workflows                       # pylint: disable=wrong-import-position
 from ravenframework.InputTemplates.Workflows import WorkflowInputError    # pylint: disable=wrong-import-position
 from ravenframework.InputTemplates.Workflows.WorkflowTemplate import FIELD_KINDS  # pylint: disable=wrong-import-position
+from makeWorkflows import ANSWERS  # pylint: disable=wrong-import-position
 
 results = {'pass': 0, 'fail': 0}
 
@@ -156,6 +157,15 @@ check(Workflows.build('uncertaintyPropagation', dict(UQT, outputs=['time', 'y'])
 rejects('uncertaintyPropagation', dict(BASE, pivot='y'), 'outputs')
 rejects('uncertaintyPropagation', dict(BASE, pivot='x'), 'pivot')
 rejects('uncertaintyPropagation', dict(BASE, pivot='2t'), 'pivot')
+
+# every workflow ends with a plot step that writes its plots as PNG files
+for wid, answers in ANSWERS.items():
+  deck = Workflows.build(wid, answers)
+  plots = deck.findall('OutStreams/Plot')
+  check(deck.find('RunInfo/Sequence').text.split(', ')[-1] == 'plot' and plots
+        and all(p.find('actions/how').text == 'png' for p in plots)
+        and {o.text for o in deck.findall("Steps/IOStep[@name='plot']/Output")} == {p.get('name') for p in plots},
+        f'{wid}: a last plot step writing PNGs')
 
 BO = dict(GA, objective='y', initialSamples=6, limit=12)
 del BO['objectives']

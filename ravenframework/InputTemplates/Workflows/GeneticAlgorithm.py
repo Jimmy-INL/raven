@@ -133,6 +133,16 @@ class GeneticAlgorithm(WorkflowTemplate):
     self._addConstants(population, constants)
     deck.find('Optimizers').append(self._optimizer(optType, variables, objectives, goals, constants,
                                                    populationSize, generations, seed))
+    if multi:
+      # the fronts of every generation, colored by generation: the last is the Pareto front
+      panels = [{'type': 'scatter', 'x': f'solutionData|Output|{objectives[0]}', 'y': f'solutionData|Output|{o}',
+                 'xlabel': objectives[0], 'ylabel': o,
+                 'nodes': {'colorMap': 'solutionData|Output|batchId', 'cmap': 'cool'}} for o in objectives[1:4]]
+      self._addPlots(deck, [('pareto', 'Designs of every generation (color: generation)', panels)])
+    else:
+      panels = [{'type': 'scatter', 'x': 'solutionData|Output|iteration', 'y': f'solutionData|Output|{objectives[0]}',
+                 'xlabel': 'generation', 'ylabel': objectives[0]}]
+      self._addPlots(deck, [('convergence', 'The population of every generation', panels)])
     return deck
 
   def _optimizer(self, optType, variables, objectives, goals, constants, populationSize, generations, seed):

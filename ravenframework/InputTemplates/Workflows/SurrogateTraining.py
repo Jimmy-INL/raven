@@ -116,4 +116,13 @@ class SurrogateTraining(WorkflowTemplate):
     self._setStepSampler(deck, 'sampleModel', 'trainingSampler', trainType)
     # a different seed, so the validation points are not the training points
     self._addSampler(deck, 'validationSampler', 'MonteCarlo', variables, constants, validationSamples, seed + 1)
+    # each output at the validation points, the model (dots) and the surrogate (red crosses) on the same axes
+    # (RAVEN plots x and y from one data object, so the two cannot be plotted against each other)
+    panels = []
+    for k, o in enumerate(outputs[:9]):
+      panels.append({'type': 'scatter', 'x': f'validationModel|Input|{names[0]}', 'y': f'validationModel|Output|{o}',
+                     'xlabel': names[0], 'ylabel': o, 'at': k})
+      panels.append({'type': 'scatter', 'x': f'validationSurrogate|Input|{names[0]}', 'y': f'validationSurrogate|Output|{o}',
+                     'at': k, 'nodes': {'marker': 'x', 'kwargs': {'color': 'red'}}})
+    self._addPlots(deck, [('validation', 'Model (dots) and surrogate (red crosses) at the validation points', panels)])
     return deck

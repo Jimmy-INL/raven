@@ -279,8 +279,13 @@ the language server and a command line can all use them and rook tests them.
 - Blocked on a decision: limit surface / failure probability and TSA synthetic histories each need a
   second file next to the deck (an External Function goal `.py` returning +1/-1; a HistorySet index CSV).
   Options: templates return extra files that Studio writes with the deck, or RAVEN ships generic helpers.
-- Next: a results preset per workflow in the Results view (statistics table, surrogate parity plot,
-  Pareto front, cluster scatter, statistics over time).
+- Done 2026-12-20: every template ends with a `plot` step whose RAVEN `<Plot>` outputs write PNGs, which
+  Studio's Plots dashboard picks up (`WorkflowTemplate._addPlots`): output histograms, input/output
+  scatter, design points, model and surrogate at the validation points, cross-validation R2 per fold,
+  objective by iteration, Pareto fronts by generation, Bayesian runs colored by objective, clusters with
+  centers, and statistics and correlations over time. RAVEN limits: one data object per plotted curve (so
+  no model-vs-surrogate parity plot), axis labels at plotSettings for single axes, no viridis.
+- Next: results presets in the Results view beyond the deck's PNGs (interactive tables and plots).
 - Open: should plugins contribute workflows through the plugin hook (e.g. a plugin's own optimization
   study, BayCal calibration)? Proposed yes, same `STUDIO_API` contract, after the RAVEN set works.
 

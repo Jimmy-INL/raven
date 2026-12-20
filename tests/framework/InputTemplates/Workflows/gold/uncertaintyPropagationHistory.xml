@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>UncertaintyPropagationHistory</WorkingDir>
-    <Sequence>sample, statistics, writeSamples</Sequence>
+    <Sequence>sample, statistics, writeSamples, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -73,6 +73,12 @@
       <Input class="DataObjects" type="HistorySet">samples</Input>
       <Output class="OutStreams" type="Print">samples</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="HistorySet">statisticsData</Input>
+      <Input class="DataObjects" type="HistorySet">samples</Input>
+      <Output class="OutStreams" type="Plot">statistics_yPlot</Output>
+      <Output class="OutStreams" type="Plot">historiesPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -105,5 +111,55 @@
       <type>csv</type>
       <source>statisticsData</source>
     </Print>
+    <Plot name="statistics_yPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>time</xlabel>
+        <ylabel>y</ylabel>
+        <plot>
+          <type>line</type>
+          <x>statisticsData|Output|time</x>
+          <y>statisticsData|Output|mean_y</y>
+        </plot>
+        <xlabel>time</xlabel>
+        <ylabel>y</ylabel>
+        <plot>
+          <type>line</type>
+          <x>statisticsData|Output|time</x>
+          <y>statisticsData|Output|percentile_5_y</y>
+        </plot>
+        <xlabel>time</xlabel>
+        <ylabel>y</ylabel>
+        <plot>
+          <type>line</type>
+          <x>statisticsData|Output|time</x>
+          <y>statisticsData|Output|percentile_95_y</y>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>y: mean and 5th, 95th percentiles</text>
+        </title>
+      </actions>
+      <filename>statistics_y</filename>
+    </Plot>
+    <Plot name="historiesPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>time</xlabel>
+        <ylabel>y</ylabel>
+        <plot>
+          <type>line</type>
+          <x>samples|Output|time</x>
+          <y>samples|Output|y</y>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>Every run</text>
+        </title>
+      </actions>
+      <filename>histories</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

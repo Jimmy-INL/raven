@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>SparseGridCollocation</WorkingDir>
-    <Sequence>sample, train, surrogateStatistics, validateModel, validateSurrogate, score, writeData</Sequence>
+    <Sequence>sample, train, surrogateStatistics, validateModel, validateSurrogate, score, writeData, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -132,6 +132,11 @@
       <Output class="OutStreams" type="Print">validation_model</Output>
       <Output class="OutStreams" type="Print">validation_surrogate</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">validationModel</Input>
+      <Input class="DataObjects" type="PointSet">validationSurrogate</Input>
+      <Output class="OutStreams" type="Plot">validationPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -181,5 +186,32 @@
       <type>csv</type>
       <source>scoreData</source>
     </Print>
+    <Plot name="validationPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>x1</xlabel>
+        <ylabel>ans</ylabel>
+        <plot>
+          <type>scatter</type>
+          <x>validationModel|Input|x1</x>
+          <y>validationModel|Output|ans</y>
+        </plot>
+        <plot>
+          <type>scatter</type>
+          <x>validationSurrogate|Input|x1</x>
+          <y>validationSurrogate|Output|ans</y>
+          <marker>x</marker>
+          <kwargs>None
+            <color>red</color>
+          </kwargs>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>Model (dots) and surrogate (red crosses) at the validation points</text>
+        </title>
+      </actions>
+      <filename>validation</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

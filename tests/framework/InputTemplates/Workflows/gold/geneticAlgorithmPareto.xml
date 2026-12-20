@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>GeneticAlgorithmPareto</WorkingDir>
-    <Sequence>optimize, writeSolution</Sequence>
+    <Sequence>optimize, writeSolution, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -101,6 +101,10 @@
       <Output class="OutStreams" type="Print">solution</Output>
       <Output class="OutStreams" type="Print">evaluations</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">solutionData</Input>
+      <Output class="OutStreams" type="Plot">paretoPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -125,5 +129,25 @@
       <source>evaluations</source>
       <what>input, output</what>
     </Print>
+    <Plot name="paretoPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>obj1</xlabel>
+        <ylabel>obj2</ylabel>
+        <plot>
+          <type>scatter</type>
+          <x>solutionData|Output|obj1</x>
+          <y>solutionData|Output|obj2</y>
+          <colorMap>solutionData|Output|batchId</colorMap>
+          <cmap>cool</cmap>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>Designs of every generation (color: generation)</text>
+        </title>
+      </actions>
+      <filename>pareto</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

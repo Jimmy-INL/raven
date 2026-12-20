@@ -142,4 +142,13 @@ class BayesianOptimization(WorkflowTemplate):
     function.append(xmlUtils.newNode('optimizationMethod', text='differentialEvolution'))
     function.append(xmlUtils.newNode('seedingCount', text='30'))
     opt.find('Acquisition').append(function)
+    # where the model was run (color: objective), and the objective of each run
+    if len(names) > 1:
+      panels = [{'type': 'scatter', 'x': f'evaluations|Input|{names[0]}', 'y': f'evaluations|Input|{names[1]}',
+                 'xlabel': names[0], 'ylabel': names[1],
+                 'nodes': {'colorMap': f'evaluations|Output|{objective}', 'cmap': 'cool'}}]
+    else:
+      panels = [{'type': 'scatter', 'x': f'evaluations|Input|{names[0]}', 'y': f'evaluations|Output|{objective}',
+                 'xlabel': names[0], 'ylabel': objective}]
+    self._addPlots(deck, [('evaluations', 'Model runs (initial design and the optimizer)', panels)])
     return deck

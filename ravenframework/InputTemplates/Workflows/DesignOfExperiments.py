@@ -60,4 +60,11 @@ class DesignOfExperiments(WorkflowTemplate):
     self._addDistributions(deck, variables)
     samplerType = self._addSampler(deck, 'sampler', sampling, variables, None, samples, seed)
     self._setStepSampler(deck, 'sample', 'sampler', samplerType)
+    names = [v['name'] for v in variables]
+    if len(names) == 1:
+      panels = [{'type': 'histogram', 'x': f'designData|Input|{names[0]}', 'xlabel': names[0], 'ylabel': 'points'}]
+    else:
+      panels = [{'type': 'scatter', 'x': f'designData|Input|{names[0]}', 'y': f'designData|Input|{n}',
+                 'xlabel': names[0], 'ylabel': n} for n in names[1:10]]
+    self._addPlots(deck, [('design', 'Design points', panels)])
     return deck

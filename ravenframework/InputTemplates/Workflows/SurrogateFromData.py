@@ -94,4 +94,7 @@ class SurrogateFromData(WorkflowTemplate):
     cv = deck.find("Models/PostProcessor[@name='crossValidation']/SciKitLearn")
     self._setText(cv, 'n_splits', folds)
     self._setText(cv, 'random_state', seed)
+    panels = [{'type': 'scatter', 'x': 'scoreData|Input|RAVEN_CV_ID', 'y': f'scoreData|Output|cv_r2_{o}',
+               'xlabel': 'fold', 'ylabel': f'R2 of {o}'} for o in outputs[:9]]
+    self._addPlots(deck, [('crossValidation', 'R2 on each held-out fold', panels)])
     return deck

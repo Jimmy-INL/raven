@@ -20,6 +20,7 @@
     type = RavenFramework
     input = uncertaintyPropagation.xml
     prereq = Workflows_build
+    output = 'UncertaintyPropagation/distributions.png'
     [./csv]
       type = UnorderedCSV
       output = 'UncertaintyPropagation/statistics.csv UncertaintyPropagation/samples.csv'
@@ -32,6 +33,7 @@
     type = RavenFramework
     input = sensitivity.xml
     prereq = Workflows_build
+    output = 'Sensitivity/scatter.png'
     [./csv]
       type = UnorderedCSV
       output = 'Sensitivity/sensitivity.csv'
@@ -46,6 +48,7 @@
     type = RavenFramework
     input = uncertaintyPropagationHistory.xml
     prereq = Workflows_build
+    output = 'UncertaintyPropagationHistory/histories.png UncertaintyPropagationHistory/statistics_y.png'
     [./csv]
       type = OrderedCSV
       output = 'UncertaintyPropagationHistory/statistics_0.csv'
@@ -58,6 +61,7 @@
     type = RavenFramework
     input = sensitivityHistory.xml
     prereq = Workflows_build
+    output = 'SensitivityHistory/correlations.png'
     [./csv]
       type = OrderedCSV
       output = 'SensitivityHistory/sensitivity_0.csv'
@@ -70,6 +74,7 @@
     type = RavenFramework
     input = designOfExperiments.xml
     prereq = Workflows_build
+    output = 'DesignOfExperiments/design.png'
     [./csv]
       type = UnorderedCSV
       output = 'DesignOfExperiments/design.csv'
@@ -82,7 +87,7 @@
     type = RavenFramework
     input = surrogateTraining.xml
     prereq = Workflows_build
-    output = 'SurrogateTraining/surrogate.pk'
+    output = 'SurrogateTraining/surrogate.pk SurrogateTraining/validation.png'
     [./csv]
       type = UnorderedCSV
       output = 'SurrogateTraining/score.csv SurrogateTraining/validation_model.csv'
@@ -96,7 +101,7 @@
     type = RavenFramework
     input = surrogateFromData.xml
     prereq = Workflows_build
-    output = 'SurrogateFromData/surrogate.pk'
+    output = 'SurrogateFromData/surrogate.pk SurrogateFromData/crossValidation.png'
     [./csv]
       type = OrderedCSV
       output = 'SurrogateFromData/cv_scores.csv'
@@ -110,6 +115,7 @@
     type = RavenFramework
     input = sparseGridCollocation.xml
     prereq = Workflows_build
+    output = 'SparseGridCollocation/validation.png'
     [./csv]
       type = UnorderedCSV
       output = 'SparseGridCollocation/score.csv SparseGridCollocation/collocation.csv'
@@ -123,6 +129,7 @@
     type = RavenFramework
     input = optimization.xml
     prereq = Workflows_build
+    output = 'Optimization/convergence.png'
     [./csv]
       type = UnorderedCSV
       output = 'Optimization/solution.csv'
@@ -135,6 +142,7 @@
     type = RavenFramework
     input = geneticAlgorithm.xml
     prereq = Workflows_build
+    output = 'GeneticAlgorithm/convergence.png'
     [./csv]
       type = UnorderedCSV
       output = 'GeneticAlgorithm/solution.csv'
@@ -148,6 +156,7 @@
     type = RavenFramework
     input = geneticAlgorithmPareto.xml
     prereq = Workflows_build
+    output = 'GeneticAlgorithmPareto/pareto.png'
     [./csv]
       type = UnorderedCSV
       output = 'GeneticAlgorithmPareto/solution.csv'
@@ -162,6 +171,7 @@
     type = RavenFramework
     input = bayesianOptimization.xml
     prereq = Workflows_build
+    output = 'BayesianOptimization/evaluations.png'
     [./csv]
       type = OrderedCSV
       output = 'BayesianOptimization/best.csv'
@@ -175,6 +185,7 @@
     type = RavenFramework
     input = clustering.xml
     prereq = Workflows_build
+    output = 'Clustering/clusters.png'
     [./csv]
       type = OrderedCSV
       output = 'Clustering/clusters.csv Clustering/centers.csv'
@@ -187,6 +198,7 @@
     type = RavenFramework
     input = clusteringMixture.xml
     prereq = Workflows_build
+    output = 'ClusteringMixture/clusters.png'
     [./csv]
       type = OrderedCSV
       output = 'ClusteringMixture/clusters.csv ClusteringMixture/centers.csv'

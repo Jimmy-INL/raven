@@ -80,4 +80,15 @@ class Clustering(WorkflowTemplate):
     for tag, text in options.items():
       kdd.append(xmlUtils.newNode(tag, text=text))
     kdd.append(xmlUtils.newNode('random_state', text=str(seed)))
+    # the rows colored by cluster, with the centers on top
+    if len(features) > 1:
+      a, b = features[0], features[1]
+      panels = [{'type': 'scatter', 'x': f'clusteredData|Input|{a}', 'y': f'clusteredData|Input|{b}', 'xlabel': a,
+                 'ylabel': b, 'nodes': {'colorMap': 'clusteredData|Output|cluster', 'cmap': 'tab10'}},
+                {'type': 'scatter', 'x': f'centerData|Output|{a}', 'y': f'centerData|Output|{b}',
+                 'nodes': {'marker': 'X', 'kwargs': {'color': 'black'}}}]
+      self._addPlots(deck, [('clusters', 'Clusters (color) and their centers (X)', panels, True)])
+    else:
+      panels = [{'type': 'histogram', 'x': f'clusteredData|Input|{features[0]}', 'xlabel': features[0], 'ylabel': 'rows'}]
+      self._addPlots(deck, [('clusters', 'Distribution of the column', panels)])
     return deck

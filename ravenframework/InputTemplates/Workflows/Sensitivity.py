@@ -100,4 +100,14 @@ class Sensitivity(WorkflowTemplate):
     self._setStepSampler(deck, 'sample', 'sampler', samplerType)
     if pivot:
       self._makeTimeDependent(deck, pivot, ['samples', 'sensitivityData'], ['sensitivityPP'])
+    pairs = [(o, n) for o in outputs for n in names][:9]
+    if pivot:
+      # the correlation of each output with each input, at each time
+      panels = [{'type': 'line', 'x': f'sensitivityData|Output|{pivot}', 'y': f'sensitivityData|Output|pearson_{o}_{n}',
+                 'xlabel': pivot, 'ylabel': f'Pearson {o}, {n}'} for o, n in pairs]
+      self._addPlots(deck, [('correlations', 'Correlation of each output with each input over time', panels)])
+    else:
+      panels = [{'type': 'scatter', 'x': f'samples|Input|{n}', 'y': f'samples|Output|{o}', 'xlabel': n, 'ylabel': o}
+                for o, n in pairs]
+      self._addPlots(deck, [('scatter', 'Each output against each input', panels)])
     return deck

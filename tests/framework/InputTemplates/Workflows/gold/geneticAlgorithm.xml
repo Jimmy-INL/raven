@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>GeneticAlgorithm</WorkingDir>
-    <Sequence>optimize, writeSolution</Sequence>
+    <Sequence>optimize, writeSolution, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -91,6 +91,10 @@
       <Output class="OutStreams" type="Print">solution</Output>
       <Output class="OutStreams" type="Print">evaluations</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">solutionData</Input>
+      <Output class="OutStreams" type="Plot">convergencePlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -115,5 +119,23 @@
       <source>evaluations</source>
       <what>input, output</what>
     </Print>
+    <Plot name="convergencePlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>generation</xlabel>
+        <ylabel>ans</ylabel>
+        <plot>
+          <type>scatter</type>
+          <x>solutionData|Output|iteration</x>
+          <y>solutionData|Output|ans</y>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>The population of every generation</text>
+        </title>
+      </actions>
+      <filename>convergence</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

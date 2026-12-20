@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>SensitivityHistory</WorkingDir>
-    <Sequence>sample, sensitivities, writeSamples</Sequence>
+    <Sequence>sample, sensitivities, writeSamples, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -83,6 +83,10 @@
       <Input class="DataObjects" type="HistorySet">samples</Input>
       <Output class="OutStreams" type="Print">samples</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="HistorySet">sensitivityData</Input>
+      <Output class="OutStreams" type="Plot">correlationsPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -115,5 +119,39 @@
       <type>csv</type>
       <source>sensitivityData</source>
     </Print>
+    <Plot name="correlationsPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <gridSpace>1 2</gridSpace>
+        <plot>
+          <type>line</type>
+          <x>sensitivityData|Output|time</x>
+          <y>sensitivityData|Output|pearson_y_a</y>
+          <gridLocation>
+            <x>0</x>
+            <y>0</y>
+          </gridLocation>
+          <xlabel>time</xlabel>
+          <ylabel>Pearson y, a</ylabel>
+        </plot>
+        <plot>
+          <type>line</type>
+          <x>sensitivityData|Output|time</x>
+          <y>sensitivityData|Output|pearson_y_k</y>
+          <gridLocation>
+            <x>0</x>
+            <y>1</y>
+          </gridLocation>
+          <xlabel>time</xlabel>
+          <ylabel>Pearson y, k</ylabel>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text> </text>
+        </title>
+      </actions>
+      <filename>correlations</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

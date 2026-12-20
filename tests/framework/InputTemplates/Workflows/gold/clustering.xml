@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>Clustering</WorkingDir>
-    <Sequence>load, cluster, writeData</Sequence>
+    <Sequence>load, cluster, writeData, plot</Sequence>
   </RunInfo>
 
   <VariableGroups>
@@ -43,6 +43,11 @@
       <Output class="OutStreams" type="Print">clusters</Output>
       <Output class="OutStreams" type="Print">centers</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">clusteredData</Input>
+      <Input class="DataObjects" type="PointSet">centerData</Input>
+      <Output class="OutStreams" type="Plot">clustersPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -69,5 +74,34 @@
       <type>csv</type>
       <source>centerData</source>
     </Print>
+    <Plot name="clustersPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <xlabel>x1</xlabel>
+        <ylabel>x2</ylabel>
+        <plot>
+          <type>scatter</type>
+          <x>clusteredData|Input|x1</x>
+          <y>clusteredData|Input|x2</y>
+          <colorMap>clusteredData|Output|cluster</colorMap>
+          <cmap>tab10</cmap>
+        </plot>
+        <plot>
+          <type>scatter</type>
+          <x>centerData|Output|x1</x>
+          <y>centerData|Output|x2</y>
+          <marker>X</marker>
+          <kwargs>None
+            <color>black</color>
+          </kwargs>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text>Clusters (color) and their centers (X)</text>
+        </title>
+      </actions>
+      <filename>clusters</filename>
+    </Plot>
   </OutStreams>
 </Simulation>

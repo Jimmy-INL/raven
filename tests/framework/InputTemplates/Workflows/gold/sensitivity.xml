@@ -1,7 +1,7 @@
 <Simulation verbosity="quiet">
   <RunInfo>
     <WorkingDir>Sensitivity</WorkingDir>
-    <Sequence>sample, sensitivities, writeSamples</Sequence>
+    <Sequence>sample, sensitivities, writeSamples, plot</Sequence>
     <batchSize>1</batchSize>
   </RunInfo>
 
@@ -90,6 +90,10 @@
       <Input class="DataObjects" type="PointSet">samples</Input>
       <Output class="OutStreams" type="Print">samples</Output>
     </IOStep>
+    <IOStep name="plot">
+      <Input class="DataObjects" type="PointSet">samples</Input>
+      <Output class="OutStreams" type="Plot">scatterPlot</Output>
+    </IOStep>
   </Steps>
 
   <DataObjects>
@@ -116,5 +120,50 @@
       <type>csv</type>
       <source>sensitivityData</source>
     </Print>
+    <Plot name="scatterPlot" subType="GeneralPlot" overwrite="True">
+      <plotSettings>
+        <gridSpace>1 3</gridSpace>
+        <plot>
+          <type>scatter</type>
+          <x>samples|Input|x1</x>
+          <y>samples|Output|ans</y>
+          <gridLocation>
+            <x>0</x>
+            <y>0</y>
+          </gridLocation>
+          <xlabel>x1</xlabel>
+          <ylabel>ans</ylabel>
+        </plot>
+        <plot>
+          <type>scatter</type>
+          <x>samples|Input|x2</x>
+          <y>samples|Output|ans</y>
+          <gridLocation>
+            <x>0</x>
+            <y>1</y>
+          </gridLocation>
+          <xlabel>x2</xlabel>
+          <ylabel>ans</ylabel>
+        </plot>
+        <plot>
+          <type>scatter</type>
+          <x>samples|Input|x3</x>
+          <y>samples|Output|ans</y>
+          <gridLocation>
+            <x>0</x>
+            <y>2</y>
+          </gridLocation>
+          <xlabel>x3</xlabel>
+          <ylabel>ans</ylabel>
+        </plot>
+      </plotSettings>
+      <actions>
+        <how>png</how>
+        <title>
+          <text> </text>
+        </title>
+      </actions>
+      <filename>scatter</filename>
+    </Plot>
   </OutStreams>
 </Simulation>
