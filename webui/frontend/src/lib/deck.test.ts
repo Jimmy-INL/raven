@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { makeNode, missingRequired, removeNode, scaffold, toXML, updateNode } from './deck'
+import { makeNode, missingRequired, parseXML, removeNode, scaffold, toXML, updateNode } from './deck'
 import type { NodeSpec } from './types'
 
 const spec: NodeSpec = {
@@ -10,6 +11,11 @@ const spec: NodeSpec = {
 }
 
 describe('deck model', () => {
+  it('keeps a deliberate blank value and drops layout whitespace', () => {
+    const d = parseXML('<Plot><title><text> </text></title><Input>\n    </Input></Plot>')
+    expect(toXML(d)).toContain('<text> </text>')
+    expect(toXML(d)).toContain('<Input/>')
+  })
   it('serializes nested nodes and escapes values', () => {
     const n = makeNode('A', { x: 'a"b' }, '', [makeNode('B', {}, '1 < 2')])
     expect(toXML(n)).toBe('<A x="a&quot;b">\n  <B>1 &lt; 2</B>\n</A>')

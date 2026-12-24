@@ -17,7 +17,10 @@ export function parseXML(xml: string): DeckNode {
     const attrs: Record<string, string> = {}
     for (const a of Array.from(el.attributes)) attrs[a.name] = a.value
     const children = Array.from(el.children).map(walk)
-    const text = children.length ? '' : (el.textContent ?? '').trim()
+    // whitespace on one line is kept as written: <text> </text> is a deliberate blank (a plot title
+    // RAVEN must not fill in), and RAVEN fails on the <text/> that trimming it would write back
+    const raw = children.length ? '' : (el.textContent ?? '')
+    const text = raw.trim() || (/^[ \t]+$/.test(raw) ? raw : '')
     return makeNode(el.tagName, attrs, text, children)
   }
   return walk(doc.documentElement)
