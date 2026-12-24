@@ -1,15 +1,19 @@
 // Top bar: deck menu, mode switcher (a sliding indicator, not four buttons), detail level, undo,
-// validate and run.
-import { useRef, useState } from 'react'
+// next blank, validate and run.
+import { useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   BookOpen, ChevronDown, CodeXml, FilePlus2, FolderOpen, GraduationCap, Layers, ListTree, Moon, Network, Play, Redo2, Save,
-  ShieldCheck, SquareTerminal, Sun, Undo2, Loader, ScanSearch, Wand2,
+  ShieldCheck, SquareTerminal, Sun, TextCursorInput, Undo2, Loader, ScanSearch, Wand2,
 } from 'lucide-react'
 import { useDeck, type Detail, type Mode } from '../lib/store'
 import { emptyDeck, parseXML, toXML } from '../lib/deck'
 import { api } from '../lib/api'
 import { useGraph } from '../lib/useGraph'
+import { useSpecs, specKey } from '../lib/specs'
+import { blanksOfDeck, stepBlank, type DeckBlank } from '../lib/blanks'
+import { useInteraction } from '../canvas/interaction'
+import type { NodeSpec } from '../lib/types'
 import Examples from './Examples'
 import Workflows from './Workflows'
 import DeckFolder, { useLocateOnOpen } from './DeckFolder'
@@ -73,6 +77,7 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
         <div className="w-px h-6 bg-line mx-1" />
+        <NextBlank />
         <button className="btn-line" onClick={validate} disabled={validating} title="Check the deck with RAVEN's own input specs">
           {validating ? <Loader size={14} className="animate-spin" aria-hidden /> : <ShieldCheck size={14} className={validation?.ok ? 'text-ok' : ''} aria-hidden />}
           {validation ? (validation.ok ? 'Valid' : `${validation.errors.length} error${validation.errors.length === 1 ? '' : 's'}`) : 'Validate'}
@@ -89,6 +94,61 @@ export default function TopBar({ onRun, running }: { onRun: () => void; running:
         if (useDeck.getState().deckDir) resume?.()
       }} />}</AnimatePresence>
     </header>
+  )
+}
+
+// ---- Next blank: walk every required field still empty, deck-wide (F8, Shift F8 back) -------------
+const specsNow = (specs: ReturnType<typeof useSpecs.getState>['specs'], sections: Record<string, NodeSpec>) => ({
+  section: (tag: string) => sections[tag],
+  entity: (block: string, type: string, subType?: string) => specs[specKey(block, type, subType)] ?? specs[specKey(block, type)] ?? undefined,
+})
+
+function useDeckBlanks(): DeckBlank[] {
+  const deck = useDeck(s => s.deck)
+  const specs = useSpecs(s => s.specs)
+  const sections = useSpecs(s => s.sections)
+  return useMemo(() => blanksOfDeck(deck, specsNow(specs, sections)), [deck, specs, sections])
+}
+
+let lastBlank: { key: string; index: number; entityId: string; loads: number } | null = null
+
+// Select the blank's entity, show it (the canvas centres on it), then focus its field in the
+// inspector once the inspector has rendered it (fields carry data-field, see Inspector.tsx).
+export function stepToBlank(dir: 1 | -1) {
+  const st = useDeck.getState()
+  const { specs, sections } = useSpecs.getState()
+  const blanks = blanksOfDeck(st.deck, specsNow(specs, sections))
+  // a newly opened deck starts from its first blank
+  const i = stepBlank(blanks, lastBlank?.loads === st.loads ? lastBlank : null, dir, st.selected)
+  if (i < 0) return
+  const b = blanks[i]
+  lastBlank = { key: b.key, index: i, entityId: b.entityId, loads: st.loads }
+  if (st.mode !== 'canvas' && st.mode !== 'outline') st.setMode('canvas')
+  st.select(b.entityId)
+  useInteraction.getState().setFocus(b.entityId)
+  const sel = b.kind === 'attribute' ? `${b.nodeId}@${b.name}` : b.kind === 'child' ? `${b.nodeId}/${b.name}` : b.nodeId
+  let tries = 0
+  const find = () => {
+    const el = document.querySelector<HTMLElement>(`[data-field="${CSS.escape(sel)}"]`)
+    if (!el) { if (++tries < 60) requestAnimationFrame(find); return }
+    // the field's own control, not the info or remove buttons beside its label
+    const target = el.matches('input, select, textarea, button') ? el
+      : el.querySelector<HTMLElement>('input, select, textarea') ?? el.querySelector<HTMLElement>('button[role="switch"]')
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    target?.focus({ preventScroll: true })
+  }
+  requestAnimationFrame(find)
+}
+
+function NextBlank() {
+  const blanks = useDeckBlanks()
+  const n = blanks.length
+  return (
+    <button className="btn-line" onClick={() => stepToBlank(1)} disabled={!n} data-action="next-blank"
+      title={n ? 'Go to the next required field still empty (F8; Shift F8 for the previous one)' : 'No required fields left empty'}>
+      <TextCursorInput size={14} aria-hidden />Next blank
+      <span className={`chip ${n ? 'bg-warn-soft text-warn' : 'bg-sunk text-ink-3'}`} aria-label={`${n} blank${n === 1 ? '' : 's'} left`}>{n}</span>
+    </button>
   )
 }
 

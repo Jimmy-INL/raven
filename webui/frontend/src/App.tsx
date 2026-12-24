@@ -3,7 +3,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useDeck } from './lib/store'
 import { useSpecs } from './lib/specs'
-import TopBar from './shell/TopBar'
+import TopBar, { stepToBlank } from './shell/TopBar'
 import Palette from './shell/Palette'
 import Inspector from './inspector/Inspector'
 import Canvas from './canvas/Canvas'
@@ -27,6 +27,8 @@ function useShortcuts() {
       if (!mod && !typing && ['1', '2', '3', '4'].includes(e.key)) setMode((['canvas', 'outline', 'xml', 'run'] as const)[Number(e.key) - 1])
       if (!mod && !typing && e.key === '5' && useDeck.getState().inputFile) setMode('explore')
       if (e.key === 'Escape' && !typing) useDeck.getState().select(null)
+      // next / previous blank; works while typing in a field (not in the XML editor)
+      if (e.key === 'F8' && !mod && !el?.closest?.('.cm-editor')) { e.preventDefault(); stepToBlank(e.shiftKey ? -1 : 1) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

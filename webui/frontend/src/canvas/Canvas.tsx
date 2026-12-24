@@ -20,6 +20,7 @@ import { autoLayout, feedbackRefs, flowEdge, NODE_W, resolveOverlaps } from '../
 import { look, SETTINGS_BLOCKS } from '../lib/blocks'
 import { newEntity, newSection } from '../lib/create'
 import XmlPreview from './XmlPreview'
+import CompanionHint from './CompanionHint'
 import { EntityNode, nodeHeight, type EntityData } from './EntityNode'
 import { LiveWire, Wire, type WireData } from './Wire'
 import { canvasBridge, useInteraction, type PaletteItem } from './interaction'
@@ -416,6 +417,7 @@ export default function Canvas() {
       {graph.entities.length === 0 && <EmptyCanvas />}
 
       <XmlPreview />
+      <CompanionHint />
 
       <div className="absolute left-3 bottom-3 flex items-center gap-1 rounded-m border border-line bg-panel p-1 shadow-2">
         <button className="icon-btn" onClick={() => flow.zoomOut({ duration: 200 })} aria-label="Zoom out"><Minus size={16} /></button>

@@ -10,6 +10,8 @@ import {
 import { api, type WorkflowData, type WorkflowField, type WorkflowInfo, type WorkflowModel } from '../lib/api'
 import { useDeck } from '../lib/store'
 import { parseXML } from '../lib/deck'
+import { prefillAnswers } from '../lib/companions'
+import { workflowStartOf } from '../lib/companionActions'
 
 type Answers = Record<string, unknown>
 interface Variable { name: string; distribution: string; params: Record<string, number | string> }
@@ -79,7 +81,13 @@ export default function Workflows({ onClose }: { onClose: () => void }) {
   const deckDir = useDeck(s => s.deckDir)
 
   useEffect(() => {
-    api.workflows().then(l => { setList(l); if (l.length) select(l[0]) }).catch(() => setList([]))
+    // opened from "Finish as a workflow": start on that template with its pre-filled choices
+    const start = workflowStartOf()
+    api.workflows().then(l => {
+      setList(l)
+      const w = (start && l.find(x => x.id === start.id)) || l[0]
+      if (w) select(w, start?.id === w.id ? start.prefill : undefined)
+    }).catch(() => setList([]))
     if (deckDir) setDir(deckDir)
     else api.deckDirs('').then(r => setDir(r.path)).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -105,9 +113,9 @@ export default function Workflows({ onClose }: { onClose: () => void }) {
     return [...m]
   }, [list])
 
-  function select(w: WorkflowInfo) {
+  function select(w: WorkflowInfo, prefill?: Record<string, string>) {
     setWid(w.id)
-    setAnswers(defaultAnswers(w))
+    setAnswers({ ...defaultAnswers(w), ...prefillAnswers(w, prefill) })
     setError(null)
   }
   const set = (name: string, value: unknown) => {

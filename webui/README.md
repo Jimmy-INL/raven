@@ -15,6 +15,19 @@ cd ../.. && python -m webui.backend.app             # from the RAVEN root, in RA
 Open http://127.0.0.1:8765. For frontend work, run the backend and `npm run dev` (Vite proxies
 `/api` to the backend).
 
+`--mode` sets where the server listens (default from `RAVEN_STUDIO_MODE`, else `auto`):
+
+| Mode | Binds | Use |
+|---|---|---|
+| `auto` (default) | 127.0.0.1 | same as `local`, also over SSH |
+| `local` | 127.0.0.1 | this machine only; over SSH the startup line prints the `ssh -L` tunnel command |
+| `private` | 0.0.0.0 | a trusted network |
+| `public` | 0.0.0.0 | only behind an authenticating proxy |
+
+An explicit `--host` overrides the mode; `--port` sets the port. Studio runs RAVEN decks and Python
+models, so anyone who can reach the port can run code on the machine as you; the server prints a
+warning whenever it listens beyond loopback.
+
 ## Views
 
 All views edit one deck; undo/redo (Cmd Z / Cmd Shift Z) covers every edit. Keys 1-4 switch views.

@@ -10,10 +10,14 @@ import { useGraph } from '../lib/useGraph'
 import { useEntitySpec, useSpecs } from '../lib/specs'
 import { look } from '../lib/blocks'
 import { makeNode, scaffold } from '../lib/deck'
-import { addRef, findById, portsWithRefs, removeEntity, removeRef, renameEntity, type Entity, type PortSpec } from '../lib/graph'
+import { addRef, findById, portsWithRefs, refsOf, removeEntity, removeRef, renameEntity, type Entity, type PortSpec, type Ref } from '../lib/graph'
+import { createAllReferenced, createReferenced, spotBeside, type Target } from '../lib/create'
+import type { Issue } from '../lib/issues'
 import { Markdown } from '../lib/markdown'
 import { useInteraction } from '../canvas/interaction'
 import type { AttributeSpec, DeckNode, NodeSpec } from '../lib/types'
+import Companions from './Companions'
+import FinishWorkflow from './FinishWorkflow'
 
 export default function Inspector() {
   const selected = useDeck(s => s.selected)
@@ -59,7 +63,7 @@ function EntityPanel({ entity }: { entity: Entity }) {
           <div className="min-w-0 flex-1">
             <input className="w-full bg-transparent font-code text-[15px] font-medium text-ink rounded-[4px] px-1 -mx-1 hover:bg-sunk focus:bg-sunk focus:outline-none"
               value={name} onChange={e => setName(e.target.value)} onBlur={rename} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              aria-label="Entity name" spellCheck={false} />
+              data-field={`${entity.id}@name`} aria-label="Entity name" spellCheck={false} />
             <div className="text-2xs text-ink-2">{l.noun} / {entity.type}{entity.subType ? ` / ${entity.subType}` : ''}</div>
           </div>
           <button className="icon-btn hover:text-bad" onClick={() => commit(removeEntity(deck, entity), null)} aria-label={`Delete ${entity.name}`} title="Delete (Del)">
@@ -73,11 +77,13 @@ function EntityPanel({ entity }: { entity: Entity }) {
           <div className="mx-4 mt-3 rounded-m border border-warn/30 bg-warn-soft px-3 py-2">
             <p className="text-sm font-medium text-ink mb-1">{issues.length === 1 ? '1 thing' : `${issues.length} things`} to finish</p>
             <ul className="space-y-0.5">
-              {issues.map((i, k) => <li key={k} className={`text-xs ${i.kind === 'error' || i.kind === 'dangling' ? 'text-bad' : 'text-ink-2'}`}>{i.message}</li>)}
+              {issues.map((i, k) => <li key={k} className={`text-xs ${i.kind === 'error' || i.kind === 'dangling' ? 'text-bad' : 'text-ink-2'}`}>{i.message}{i.kind === 'dangling' && i.nodeId && <FixMissing refId={i.nodeId} />}</li>)}
             </ul>
+            <CreateAllMissing issues={issues} />
           </div>
         )}
         <Connections entity={entity} spec={spec} />
+        <Companions entity={entity} />
         {spec ? (
           <NodeFields node={node} spec={spec} depth={0} detail={detail} entityId={entity.id} />
         ) : (
@@ -213,7 +219,7 @@ function NodeFields({ node, spec, depth, detail, entityId }: { node: DeckNode; s
       {showText && <TextField node={node} spec={spec} guided={guided} />}
       {attrs.length > 0 && (
         <div className="grid grid-cols-1 gap-2.5">
-          {attrs.map(a => <AttrField key={a.name} spec={a} value={node.attrs[a.name] ?? ''} onChange={v => setAttr(a.name, v)} guided={guided} />)}
+          {attrs.map(a => <AttrField key={a.name} field={`${node.id}@${a.name}`} spec={a} value={node.attrs[a.name] ?? ''} onChange={v => setAttr(a.name, v)} guided={guided} />)}
         </div>
       )}
       {extra.length > 0 && <p className="text-2xs text-bad">Not in RAVEN's spec: {extra.map(e => `${e}="${node.attrs[e]}"`).join(', ')}</p>}
@@ -297,10 +303,10 @@ function FieldLabel({ name, type, required, guided, description, def }: { name: 
   )
 }
 
-function AttrField({ spec, value, onChange, guided }: { spec: AttributeSpec; value: string; onChange: (v: string) => void; guided: boolean }) {
+function AttrField({ spec, value, onChange, guided, field }: { spec: AttributeSpec; value: string; onChange: (v: string) => void; guided: boolean; field?: string }) {
   const missing = spec.required && !value.trim()
   return (
-    <label className="block min-w-0">
+    <label className="block min-w-0" data-field={field}>
       <FieldLabel name={spec.name} type={spec.type} required={spec.required} guided={guided} description={spec.description} def={spec.default} />
       <ValueInput type={spec.type} enumList={spec.enum} value={value} onChange={onChange} placeholder={spec.default ?? ''} missing={missing} />
       {guided && spec.description && <Markdown className="mt-1 text-2xs text-ink-2 leading-[15px]" text={spec.description} />}
@@ -312,7 +318,7 @@ function TextField({ node, spec, guided, onRemove, label }: { node: DeckNode; sp
   const update = useDeck(s => s.update)
   const missing = (spec.minOccurs ?? 1) > 0 && !node.text.trim()
   return (
-    <div className="block min-w-0">
+    <div className="block min-w-0" data-field={node.id}>
       <div className="flex items-center">
         <div className="flex-1 min-w-0"><FieldLabel name={label ?? 'value'} type={spec.contentType.type} required={(spec.minOccurs ?? 0) > 0} guided={guided} description={spec.description} /></div>
         {onRemove && <button className="icon-btn w-5 h-5 -mt-1 hover:text-bad" onClick={onRemove} aria-label={`Remove ${label}`}><X size={12} /></button>}
@@ -365,7 +371,7 @@ function AddChild({ parent, spec, required }: { parent: DeckNode; spec: NodeSpec
   const update = useDeck(s => s.update)
   const add = () => update(parent.id, p => ({ ...p, children: [...p.children, spec.attributes.some(a => a.name === 'name') ? { ...scaffold(spec), attrs: { ...scaffold(spec).attrs, name: '' } } : scaffold(spec)] }))
   return (
-    <button className={`w-full flex items-center gap-1.5 h-8 px-2.5 rounded-m border border-dashed text-xs cursor-pointer transition-colors ${required ? 'border-warn/60 text-warn hover:bg-warn-soft' : 'border-line-2 text-ink-2 hover:border-cher hover:text-cher'}`} onClick={add}>
+    <button className={`w-full flex items-center gap-1.5 h-8 px-2.5 rounded-m border border-dashed text-xs cursor-pointer transition-colors ${required ? 'border-warn/60 text-warn hover:bg-warn-soft' : 'border-line-2 text-ink-2 hover:border-cher hover:text-cher'}`} onClick={add} data-field={`${parent.id}/${spec.name}`}>
       <Plus size={13} aria-hidden /> Add <span className="font-code">{spec.name}</span>{required && <span className="ml-auto text-2xs">required</span>}
     </button>
   )
@@ -433,6 +439,7 @@ function DeckPanel() {
         <p className="mt-0.5 text-xs text-ink-2">{graph.entities.length} entities, {graph.refs.filter(r => r.to).length} connections. Select anything on the canvas to edit it.</p>
       </header>
       <div className="flex-1 min-h-0 overflow-auto">
+        <FinishWorkflow />
         {todo.length > 0 && (
           <section className="px-4 pt-3">
             <h3 className="text-xs font-semibold text-ink mb-1.5">To finish ({todo.length})</h3>
@@ -448,10 +455,12 @@ function DeckPanel() {
                         <span className="text-xs text-ink-2">{i.message}</span>
                       </span>
                     </button>
+                    {i.kind === 'dangling' && i.nodeId && <div className="pl-6 pr-2.5 pb-1.5 -mt-1"><FixMissing refId={i.nodeId} /></div>}
                   </li>
                 )
               })}
             </ul>
+            <CreateAllMissing issues={todo} />
           </section>
         )}
         {runInfo && <RunInfoForm node={runInfo} detail={detail} />}
@@ -545,5 +554,102 @@ function SectionPanel({ node, block, spec }: { node: DeckNode; block: string; sp
         <NodeFields node={node} spec={spec} depth={0} detail={detail} entityId={node.id} />
       </div>
     </>
+  )
+}
+
+// ---- create what a dangling reference names (user action only; never on load) --------------------
+// One commit per click, so one undo removes everything the click created. Each new entity lands beside
+// the entity that references it. If the deck changed while the schema loaded, the create runs again on it.
+async function createMissing(refIds: string[], pick?: Target): Promise<{ created: number; skipped: { ref: Ref; choices: Target[] }[] }> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = useDeck.getState().deck
+    const refs = refsOf(before).filter(r => !r.to && refIds.includes(r.id))
+    if (!refs.length) return { created: 0, skipped: [] }
+    let out: Awaited<ReturnType<typeof createAllReferenced>>
+    if (pick) {
+      const one = await createReferenced(before, refs[0], pick)
+      out = 'choices' in one ? { deck: before, created: [], skipped: [{ ref: refs[0], choices: one.choices }] }
+        : { deck: one.deck, created: [{ entity: one.entity, ref: refs[0] }], skipped: [] }
+    } else {
+      out = await createAllReferenced(before, refs)
+    }
+    const s = useDeck.getState()
+    if (s.deck !== before) continue
+    let layout = s.layout
+    for (const c of out.created) {
+      const pos = spotBeside(layout, c.ref)
+      if (pos) { layout = { ...layout, [c.entity.id]: pos }; s.moveNode(c.entity.id, pos) }
+    }
+    s.commit(out.deck)
+    return { created: out.created.length, skipped: out.skipped }
+  }
+  return { created: 0, skipped: [] }
+}
+
+function FixMissing({ refId }: { refId: string }) {
+  const [choices, setChoices] = useState<Target[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (pick?: Target) => {
+    setBusy(true); setError(null)
+    try {
+      const { skipped } = await createMissing([refId], pick)
+      const ask = skipped.find(s => s.ref.id === refId)?.choices ?? null
+      setChoices(ask)
+      if (ask && !ask.length) setError('RAVEN\'s list of types has not loaded; try again in a moment.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const manyBlocks = !!choices && new Set(choices.map(c => c.block)).size > 1
+  return (
+    <span className="block mt-0.5">
+      {!choices?.length && (
+        <button className="inline-flex items-center gap-0.5 text-2xs font-medium text-cher hover:underline cursor-pointer disabled:opacity-50" disabled={busy} onClick={() => run()}>
+          <Plus size={11} aria-hidden />Create it
+        </button>
+      )}
+      {!!choices?.length && (
+        <span className="flex flex-wrap items-center gap-1">
+          <span className="text-2xs text-ink-2">Create it as:</span>
+          {choices.map(c => (
+            <button key={`${c.block}/${c.type}`} disabled={busy} onClick={() => run(c)}
+              className="rounded-[4px] border border-line bg-panel px-1.5 py-px font-code text-2xs text-ink hover:bg-sunk cursor-pointer disabled:opacity-50">
+              {manyBlocks ? `${c.block} / ${c.type}` : c.type}
+            </button>
+          ))}
+          <button className="icon-btn w-4 h-4" onClick={() => setChoices(null)} aria-label="Cancel"><X size={11} /></button>
+        </span>
+      )}
+      {error && <span className="block text-2xs text-bad">{error}</span>}
+    </span>
+  )
+}
+
+function CreateAllMissing({ issues }: { issues: Issue[] }) {
+  const ids = issues.filter(i => i.kind === 'dangling' && i.nodeId).map(i => i.nodeId!)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  if (ids.length < 2) return null
+  const run = async () => {
+    setBusy(true); setNote(null)
+    try {
+      const { skipped } = await createMissing(ids)
+      setNote(skipped.length ? `${skipped.length} need a type: use Create it on ${skipped.length === 1 ? 'it' : 'each'}.` : null)
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-1.5">
+      <button className="inline-flex items-center gap-1 text-xs font-medium text-cher hover:underline cursor-pointer disabled:opacity-50" disabled={busy} onClick={run}>
+        <Plus size={12} aria-hidden />Create all missing ({ids.length})
+      </button>
+      {note && <p className="text-2xs text-ink-2">{note}</p>}
+    </div>
   )
 }

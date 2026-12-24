@@ -32,7 +32,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import companions as companionsModule
 from . import envcheck
+from . import csvdata as csvdataModule
 from . import examples as examplesModule
 from . import pluginhooks as pluginhooksModule
 from . import palette as paletteModule
@@ -275,6 +277,38 @@ def workflowBuild(workflowId: str, request: WorkflowRequest):
     raise HTTPException(422, {'field': err.field, 'message': err.message})
 
 
+@app.get('/api/companions')
+def companionList(block: str, type: str, subType: str | None = None, entities: str | None = None, limit: int = 8):   # pylint: disable=redefined-builtin
+  """
+    What usually goes with an entity, mined from RAVEN's test and user-guide decks.
+    @ In, block, str, the entity's block (e.g. Samplers)
+    @ In, type, str, the entity's tag (e.g. MonteCarlo)
+    @ In, subType, str, optional, its subType
+    @ In, entities, str, optional, JSON list of the deck's entities ({'block', 'type', 'subType'})
+    @ In, limit, int, optional, max suggestions
+    @ Out, list, suggestions (see companions.suggest)
+  """
+  try:
+    have = companionsModule.parseEntities(entities)
+  except ValueError as err:
+    raise HTTPException(400, str(err))
+  return companionsModule.suggest(block, type, subType or None, have, limit)
+
+
+@app.get('/api/companions/templates')
+def companionTemplates(entities: str = '[]'):
+  """
+    Workflow templates a partial deck could be finished as.
+    @ In, entities, str, JSON list of the deck's entities ({'block', 'type', 'subType'})
+    @ Out, list, matches (see companions.templateMatch)
+  """
+  try:
+    have = companionsModule.parseEntities(entities)
+  except ValueError as err:
+    raise HTTPException(400, str(err))
+  return companionsModule.templateMatch(have)
+
+
 class Locate(BaseModel):
   """ A deck opened from a file, to find where it lives. """
   name: str
@@ -388,6 +422,24 @@ def runFile(runId: str, relPath: str):
   if path is None:
     raise HTTPException(404, f'no output {relPath} in run {runId}')
   return FileResponse(path)
+
+
+@app.get('/api/runs/{runId}/csv/{relPath:path}')
+def runCsv(runId: str, relPath: str, maxRows: int = csvdataModule.MAX_ROWS_DEFAULT):
+  """
+    A printed CSV of a run, thinned to at most maxRows evenly strided rows, for plotting a file too
+    large to send whole. Same path rules as runFile: only files inside the run's working directory.
+    @ In, runId, str, run id
+    @ In, relPath, str, path of a .csv inside the run's working directory
+    @ In, maxRows, int, optional, most data rows to return
+    @ Out, dict, {'columns', 'rows', 'total', 'step'}, see csvdata.sampleCsv
+  """
+  path = RUNS.outputFile(runId, relPath)
+  if path is None:
+    raise HTTPException(404, f'no output {relPath} in run {runId}')
+  if path.suffix.lower() != '.csv':
+    raise HTTPException(400, f'{relPath} is not a CSV file')
+  return csvdataModule.sampleCsv(path, maxRows)
 
 
 # ---- output dashboard: any run folder, its figures recognized from the deck that wrote them ----
@@ -589,8 +641,20 @@ if FRONTEND.is_dir():
 if __name__ == '__main__':
   import argparse
   import uvicorn
+  import getpass
+  import socket
+  from . import launch
   parser = argparse.ArgumentParser(description='RAVEN GUI server')
-  parser.add_argument('--host', default='127.0.0.1')
+  parser.add_argument('--mode', choices=launch.MODES, default=None,
+                      help=f'auto (default) = local; local = 127.0.0.1; private/public = 0.0.0.0. '
+                           f'Default from {launch.MODE_ENV}.')
+  parser.add_argument('--host', default=None, help='bind address; overrides --mode')
   parser.add_argument('--port', type=int, default=8765)
   args = parser.parse_args()
-  uvicorn.run(app, host=args.host, port=args.port)
+  try:
+    bind = launch.resolveBind(args.mode, args.host, os.environ)
+  except ValueError as err:
+    parser.error(str(err))
+  for line in launch.startupLines(bind, args.port, os.environ, socket.gethostname(), getpass.getuser()):
+    print(line, flush=True)
+  uvicorn.run(app, host=bind['host'], port=args.port)

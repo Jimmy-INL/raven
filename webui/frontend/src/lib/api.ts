@@ -28,6 +28,33 @@ export interface WorkflowModel { file: string; inputs: string[]; outputs: string
 export interface WorkflowData { file: string; columns: string[] }
 export interface WorkflowBuilt { xml: string; name: string; dir: string | null; validation: ValidationResult; warnings: string[] }
 export type WorkflowResult = { ok: true; built: WorkflowBuilt } | { ok: false; field: string | null; message: string }
+// companion graph (backend/companions.py): what usually goes with an entity, mined from RAVEN's decks
+export interface CompanionEntity { block: string; type: string; subType?: string | null }
+export interface CompanionKind { block: string; type: string; subType: string | null }
+export interface CompanionSuggestion extends CompanionKind {
+  /** uses: the anchor references it; usedBy: it references the anchor; cooccurs: same deck, no direct link */
+  relation: 'uses' | 'usedBy' | 'cooccurs'
+  /** the referencing tag (Step role Input/Model/Output/Sampler, distribution, source ...); for cooccurs, the
+   *  role it most often plays in a Step that also wires the anchor */
+  port: string | null
+  share: number           // decks / of, in (0, 1]: this type exactly
+  decks: number           // mined decks with the anchor and this link (or this type)
+  roleShare: number       // roleDecks / of: any type in this role (any distribution it uses)
+  roleDecks: number       // mined decks with the anchor and any type in this role
+  of: number              // mined decks with the anchor
+  examples: string[]      // up to 3 repo-relative deck paths, user-guide decks first
+  alternatives: (CompanionKind & { share: number; decks: number })[]   // other types seen in the same role
+  templates: string[]     // workflow template ids that have the same link
+  via: { step: string; anchorRole: string; role: string; share: number } | null
+  lift: number | null     // cooccurs only: share / base rate of the type over all mined decks
+}
+export interface CompanionTemplateMatch {
+  id: string; title: string
+  score: number           // matched / total entity types of the template build
+  matched: number; total: number
+  missing: CompanionKind[]
+  prefill: Record<string, string>   // choice answers of the matching build (e.g. {sampling: 'LHS'})
+}
 export interface EnvCheck {
   ok: boolean
   state: 'ok' | 'outdated' | 'missing' | 'error'
@@ -110,7 +137,17 @@ export const api = {
     if (detail && typeof detail === 'object') return { ok: false, field: detail.field ?? null, message: detail.message ?? String(detail) }
     return { ok: false, field: null, message: typeof detail === 'string' ? detail : `${r.status} ${r.statusText}` }
   },
-  env: (refresh = false) => get<EnvCheck>(`/api/env${refresh ? '?refresh=true' : ''}`),
+  companions: (block: string, type: string, subType?: string | null, entities?: CompanionEntity[], limit?: number) => {
+    const q = new URLSearchParams({ block, type })
+    if (subType) q.set('subType', subType)
+    if (entities?.length) q.set('entities', JSON.stringify(entities.map(e => ({ block: e.block, type: e.type, subType: e.subType ?? null }))))
+    if (limit !== undefined) q.set('limit', String(limit))
+    return get<CompanionSuggestion[]>(`/api/companions?${q}`)
+  },
+  companionTemplates: (entities: CompanionEntity[]) =>
+    get<CompanionTemplateMatch[]>(`/api/companions/templates?entities=${encodeURIComponent(JSON.stringify(
+      entities.map(e => ({ block: e.block, type: e.type, subType: e.subType ?? null }))))}`),
+  env:(refresh = false) => get<EnvCheck>(`/api/env${refresh ? '?refresh=true' : ''}`),
   explore: (name: string, text: string) => post<{ explorer: Explorer | null }>('/api/explore', { name, text }),
   locateDeck: (name: string, xml: string) => post<{ needsFolder: boolean; folders: string[] }>('/api/decks/locate', { name, xml }),
   deckDirs: (path = '') => get<{ path: string; parent: string | null; dirs: { name: string; path: string; decks: number }[] }>(`/api/decks/dirs?path=${encodeURIComponent(path)}`),
@@ -122,7 +159,11 @@ export const api = {
   stopRun: (id: string) => post<{ stopped: boolean }>(`/api/runs/${id}/stop`, {}),
   outputs: (id: string) => get<RunOutputs>(`/api/runs/${id}/outputs`),
   fileUrl: (id: string, path: string) => `/api/runs/${id}/file/${path.split('/').map(encodeURIComponent).join('/')}`,
+  // a large printed CSV, thinned on the server to at most maxRows evenly strided rows
+  csvSample: (id: string, path: string, maxRows: number) =>
+    get<CsvSample>(`/api/runs/${id}/csv/${path.split('/').map(encodeURIComponent).join('/')}?maxRows=${maxRows}`),
 }
 
 export interface OutputFile { path: string; name: string; kind: 'image' | 'pdf' | 'html' | 'table' | 'text'; size: number; modified: number }
 export interface RunOutputs { folder: string | null; files: OutputFile[]; total?: number }
+export interface CsvSample { columns: string[]; rows: string[][]; total: number; step: number }

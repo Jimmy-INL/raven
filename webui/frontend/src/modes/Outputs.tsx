@@ -3,10 +3,13 @@
 //   left   every output, plots first; tick the ones to show, filter by name
 //   right  the ticked outputs as tiles (1, 2 or 3 columns); click a tile to enlarge it
 // The selection is remembered per deck, so re-running the same deck shows the same plots.
-import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, ExternalLink, FileText, Image as ImageIcon, LayoutGrid, Maximize2, Minimize2, RefreshCw, Search, Table, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { ChartLine, ChevronRight, ExternalLink, FileText, Image as ImageIcon, LayoutGrid, Maximize2, Minimize2, RefreshCw, Search, Table, X } from 'lucide-react'
 import { api, type OutputFile, type RunOutputs, type RunSummary } from '../lib/api'
 import { useDeck } from '../lib/store'
+
+// the quick-plot panel and its chart library load on first use
+const CsvPlot = lazy(() => import('./CsvPlot'))
 
 const KIND_ORDER: OutputFile['kind'][] = ['image', 'html', 'pdf', 'table', 'text']
 const KIND_LABEL: Record<OutputFile['kind'], string> = { image: 'Plots', html: 'Interactive plots', pdf: 'PDFs', table: 'Printed data (CSV)', text: 'Text' }
@@ -28,6 +31,7 @@ export default function Outputs({ run }: { run: RunSummary }) {
   const [picked, setPicked] = useState<string[]>([])
   const [cols, setCols] = useState(2)
   const [zoomed, setZoomed] = useState<string | null>(null)
+  const [plotting, setPlotting] = useState<{ title: string; files: OutputFile[]; initial: string } | null>(null)
 
   const refresh = () => api.outputs(run.id).then(o => { setOut(o); setError(null) }).catch(e => setError(String(e)))
   // poll while the run is going so plots appear as RAVEN writes them
@@ -65,6 +69,18 @@ export default function Outputs({ run }: { run: RunSummary }) {
   const byPath = useMemo(() => new Map(files.map(f => [f.path, f])), [files])
   const toggle = (p: string) => setPicked(ps => ps.includes(p) ? ps.filter(x => x !== p) : [...ps, p])
   const tiles = picked.map(p => byPath.get(p)).filter((f): f is OutputFile => !!f)
+  // Plot on a CSV opens its whole numbered series (if any), so the panel can step through or overlay it
+  const seriesOf = useMemo(() => {
+    const m = new Map<string, Row>()
+    for (const r of seriesRows(files.filter(f => f.kind === 'table').sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))))
+      for (const f of r.files) m.set(f.path, r)
+    return m
+  }, [files])
+  const plotFile = (f: OutputFile) => {
+    const r = seriesOf.get(f.path)
+    setPlotting(r?.series ? { title: r.key, files: r.files, initial: f.path } : { title: f.path, files: [f], initial: f.path })
+  }
+  const plotSeries = (r: Row) => setPlotting({ title: r.key, files: r.files, initial: r.files[0].path })
 
   return (
     <div className="grid grid-cols-[260px_1fr] h-full min-h-0">
@@ -103,17 +119,20 @@ export default function Outputs({ run }: { run: RunSummary }) {
                 <ul>
                   {g.rows.map(row => row.series ? (
                     <li key={row.key}>
-                      <button className="w-full flex items-center gap-1.5 px-2 h-7 rounded-s hover:bg-sunk cursor-pointer text-left" aria-expanded={!!openSeries[row.key]}
+                      <div className="flex items-center">
+                      <button className="flex-1 min-w-0 flex items-center gap-1.5 px-2 h-7 rounded-s hover:bg-sunk cursor-pointer text-left" aria-expanded={!!openSeries[row.key]}
                         onClick={() => setOpenSeries(o => ({ ...o, [row.key]: !o[row.key] }))} title={`${row.files.length} files numbered like ${row.files[0].path}`}>
                         <ChevronRight size={12} className="text-ink-3 transition-transform" style={{ transform: openSeries[row.key] ? 'rotate(90deg)' : undefined }} aria-hidden />
                         <span className="font-code text-[12px] text-ink truncate">{row.key}</span>
                         <span className="ml-auto text-2xs text-ink-3 tabular-nums">{row.files.length} files</span>
                       </button>
+                      {g.kind === 'table' && <PlotButton label={`Plot ${row.key}`} onClick={() => plotSeries(row)} />}
+                      </div>
                       {openSeries[row.key] && (
-                        <ul className="pl-4">{row.files.map(f => <FileRow key={f.path} f={f} on={picked.includes(f.path)} toggle={toggle} />)}</ul>
+                        <ul className="pl-4">{row.files.map(f => <FileRow key={f.path} f={f} on={picked.includes(f.path)} toggle={toggle} onPlot={g.kind === 'table' ? plotFile : undefined} />)}</ul>
                       )}
                     </li>
-                  ) : <FileRow key={row.key} f={row.files[0]} on={picked.includes(row.files[0].path)} toggle={toggle} />)}
+                  ) : <FileRow key={row.key} f={row.files[0]} on={picked.includes(row.files[0].path)} toggle={toggle} onPlot={g.kind === 'table' ? plotFile : undefined} />)}
                 </ul>
               </section>
             )
@@ -132,17 +151,23 @@ export default function Outputs({ run }: { run: RunSummary }) {
         </div>
         <div className="flex-1 min-h-0 overflow-auto p-4">
           <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-            {tiles.map(f => <Tile key={f.path} run={run} file={f} onZoom={() => setZoomed(f.path)} onClose={() => toggle(f.path)} />)}
+            {tiles.map(f => <Tile key={f.path} run={run} file={f} onZoom={() => setZoomed(f.path)} onClose={() => toggle(f.path)} onPlot={f.kind === 'table' ? () => plotFile(f) : undefined} />)}
           </div>
         </div>
       </section>
       {zoomed && byPath.get(zoomed) && (
         <div className="fixed inset-0 z-50 bg-[color-mix(in_srgb,var(--paper)_70%,transparent)] backdrop-blur-sm p-8 flex" onClick={() => setZoomed(null)} role="dialog" aria-label={zoomed}>
           <div className="flex-1 min-h-0 flex flex-col rounded-m border border-line bg-panel shadow-2" onClick={e => e.stopPropagation()}>
-            <TileHead run={run} file={byPath.get(zoomed)!} zoomed onZoom={() => setZoomed(null)} onClose={() => setZoomed(null)} />
+            <TileHead run={run} file={byPath.get(zoomed)!} zoomed onZoom={() => setZoomed(null)} onClose={() => setZoomed(null)}
+              onPlot={byPath.get(zoomed)!.kind === 'table' ? () => { const f = byPath.get(zoomed)!; setZoomed(null); plotFile(f) } : undefined} />
             <div className="flex-1 min-h-0"><Body run={run} file={byPath.get(zoomed)!} tall /></div>
           </div>
         </div>
+      )}
+      {plotting && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center text-sm text-ink-2">Loading the plot...</div>}>
+          <CsvPlot key={`${plotting.title}#${plotting.initial}`} run={run} title={plotting.title} files={plotting.files} initial={plotting.initial} onClose={() => setPlotting(null)} />
+        </Suspense>
       )}
     </div>
   )
@@ -170,24 +195,34 @@ function seriesRows(files: OutputFile[]): Row[] {
   return rows
 }
 
-function FileRow({ f, on, toggle }: { f: OutputFile; on: boolean; toggle: (p: string) => void }) {
+function FileRow({ f, on, toggle, onPlot }: { f: OutputFile; on: boolean; toggle: (p: string) => void; onPlot?: (f: OutputFile) => void }) {
   return (
-    <li>
-      <label className={`flex items-center gap-2 px-2 h-7 rounded-s cursor-pointer ${on ? 'bg-cher-soft' : 'hover:bg-sunk'}`} title={f.path}>
+    <li className="flex items-center">
+      <label className={`flex-1 min-w-0 flex items-center gap-2 px-2 h-7 rounded-s cursor-pointer ${on ? 'bg-cher-soft' : 'hover:bg-sunk'}`} title={f.path}>
         <input type="checkbox" className="accent-[var(--cherenkov)]" checked={on} onChange={() => toggle(f.path)} />
         <span className="font-code text-[12px] text-ink truncate">{f.path}</span>
       </label>
+      {onPlot && <PlotButton label={`Plot ${f.path}`} onClick={() => onPlot(f)} />}
     </li>
   )
 }
 
-function TileHead({ run, file, zoomed, onZoom, onClose }: { run: RunSummary; file: OutputFile; zoomed?: boolean; onZoom: () => void; onClose: () => void }) {
+function PlotButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button className="btn-quiet h-7 px-1.5 shrink-0" onClick={onClick} aria-label={label} title="Plot columns of this CSV">
+      <ChartLine size={13} aria-hidden />
+    </button>
+  )
+}
+
+function TileHead({ run, file, zoomed, onZoom, onClose, onPlot }: { run: RunSummary; file: OutputFile; zoomed?: boolean; onZoom: () => void; onClose: () => void; onPlot?: () => void }) {
   const Icon = KIND_ICON[file.kind]
   return (
     <div className="flex items-center gap-2 h-9 px-3 border-b border-line">
       <Icon size={13} className="text-ink-3" aria-hidden />
       <span className="font-code text-[12px] text-ink truncate" title={file.path}>{file.path}</span>
       <span className="ml-auto flex items-center gap-0.5">
+        {onPlot && <PlotButton label={`Plot ${file.path}`} onClick={onPlot} />}
         <button className="btn-quiet h-7 px-1.5" onClick={onZoom} aria-label={zoomed ? 'Back to the grid' : 'Enlarge'}>{zoomed ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}</button>
         <a className="btn-quiet h-7 px-1.5" href={api.fileUrl(run.id, file.path)} target="_blank" rel="noreferrer" aria-label="Open in a new tab"><ExternalLink size={13} aria-hidden /></a>
         <button className="btn-quiet h-7 px-1.5" onClick={onClose} aria-label={zoomed ? 'Close' : 'Remove from the dashboard'}><X size={13} aria-hidden /></button>
@@ -196,10 +231,10 @@ function TileHead({ run, file, zoomed, onZoom, onClose }: { run: RunSummary; fil
   )
 }
 
-function Tile({ run, file, onZoom, onClose }: { run: RunSummary; file: OutputFile; onZoom: () => void; onClose: () => void }) {
+function Tile({ run, file, onZoom, onClose, onPlot }: { run: RunSummary; file: OutputFile; onZoom: () => void; onClose: () => void; onPlot?: () => void }) {
   return (
     <figure className="rounded-m border border-line bg-panel shadow-1 overflow-hidden flex flex-col">
-      <TileHead run={run} file={file} onZoom={onZoom} onClose={onClose} />
+      <TileHead run={run} file={file} onZoom={onZoom} onClose={onClose} onPlot={onPlot} />
       <div className="h-[340px]"><Body run={run} file={file} /></div>
     </figure>
   )
