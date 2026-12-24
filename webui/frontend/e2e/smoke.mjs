@@ -28,7 +28,10 @@ await page.locator('.react-flow__node', { hasText: 'monteCarlo' }).first().click
 await page.waitForTimeout(500)
 await page.screenshot({ path: `${out}/04-selected-${theme}.png` })
 
-// drag a Uniform distribution from the palette onto the canvas, mid-drag screenshot
+// drag a Uniform distribution from the palette onto the canvas, mid-drag screenshot (the palette
+// starts folded; a search opens the folders holding its matches)
+await page.getByLabel('Search entity types').fill('Uniform')
+await page.waitForTimeout(300)
 const card = page.getByRole('button', { name: 'Add Uniform (Distributions)' })
 const cb = await card.boundingBox()
 await page.mouse.move(cb.x + 40, cb.y + 10)
@@ -58,8 +61,9 @@ await page.waitForTimeout(700)
 await page.screenshot({ path: `${out}/08-wired-${theme}.png` })
 
 // drop a Print onto the "samples" PointSet: it should be created already wired (source = samples)
+await page.getByLabel('Search entity types').fill('Print')
+await page.waitForTimeout(300)
 const print = page.getByRole('button', { name: 'Add Print (OutStreams)' })
-await page.getByRole('button', { name: /OutStreams/ }).first().scrollIntoViewIfNeeded()
 const prb = await print.boundingBox()
 const tgt = await page.locator('.react-flow__node').filter({ has: page.getByText('histories', { exact: true }) }).first().boundingBox()
 await page.mouse.move(prb.x + 40, prb.y + 8); await page.mouse.down()
