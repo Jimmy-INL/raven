@@ -15,14 +15,14 @@ S = under a day, M = a few days, L = a week or more.
 
 | # | Capability | Old web UI | Studio today | What to build in Studio | Effort |
 |---|---|---|---|---|---|
-| 1 | Real-deck snippets | Toolbox snippets cut from real example decks; insert a working block, not a blank one | Palette adds schema-blank entities; example decks open only as a whole deck | "Insert from example" in the palette: blocks taken from user-guide and test decks, searchable by entity type, dropped onto the canvas already filled in | M |
-| 2 | Create related parts automatically | `autoCreateReferencedEntities` (`app.js` ~2155): when a Step names a Sampler, Optimizer, Model, DataObject or OutStream that does not exist, it creates the block (e.g. `<Samplers>`) if missing, a stub entity with that name and a `TODO: Configure this` comment, and animates the matching toolbox tile into the workflow list. The links are a hard-coded 5-entry map, one direction only (Step to entity) | Creating an entity creates its block, and a new Step joins the run sequence. Wires come from a reference graph built from the schema (`lib/graph.ts`). A dangling reference is flagged in the Inspector, but nothing is created, and adding an entity never suggests its companions | See section 4: a companion graph (schema links plus links mined from RAVEN's own decks). Minimum version: "Create it" on each dangling reference, plus "Create all missing" | S (minimum), M (graph) |
-| 3 | Jump to the next thing to fill | `TODO_*` placeholders and a Next TODO button that walks them | `blanksOf` finds required blanks and the XML preview marks them, with no deck-wide way to walk them | A deck-wide "Next blank" (top bar and a key) that selects the node, opens the field and focuses it; a count of blanks left beside Validate | S |
+| 1 | ~~Real-deck snippets~~ | ~~Toolbox snippets cut from real example decks; insert a working block, not a blank one~~ | ~~Palette adds schema-blank entities; example decks open only as a whole deck~~ | ~~"Insert from example" in the palette: blocks taken from user-guide and test decks, searchable by entity type, dropped onto the canvas already filled in~~ | **Done: "From RAVEN's decks" examples on palette cards, Insert / Insert with what it uses** |
+| 2 | ~~Create related parts automatically~~ | ~~`autoCreateReferencedEntities` (`app.js` ~2155): when a Step names a Sampler, Optimizer, Model, DataObject or OutStream that does not exist, it creates the block (e.g. `<Samplers>`) if missing, a stub entity with that name and a `TODO: Configure this` comment, and animates the matching toolbox tile into the workflow list. The links are a hard-coded 5-entry map, one direction only (Step to entity)~~ | ~~Creating an entity creates its block, and a new Step joins the run sequence. Wires come from a reference graph built from the schema (`lib/graph.ts`). A dangling reference is flagged in the Inspector, but nothing is created, and adding an entity never suggests its companions~~ | ~~See section 4: a companion graph (schema links plus links mined from RAVEN's own decks). Minimum version: "Create it" on each dangling reference, plus "Create all missing"~~ | **Done (63ed1e7a4, 0d4189daa, 49cfd5cac, fa2660467): Create it / Create all missing, Set type, companion graph** |
+| 3 | ~~Jump to the next thing to fill~~ | ~~`TODO_*` placeholders and a Next TODO button that walks them~~ | ~~`blanksOf` finds required blanks and the XML preview marks them, with no deck-wide way to walk them~~ | ~~A deck-wide "Next blank" (top bar and a key) that selects the node, opens the field and focuses it; a count of blanks left beside Validate~~ | **Done (63ed1e7a4): Next blank, F8** |
 | 4 | Workflow tracker | A list of the blocks added, in order, removable from the list; animation from toolbox to list | The canvas and Outline show the whole deck, but not what this session added | Skip as a separate list. Keep the idea as a short "added in this session" highlight on the canvas, which undo already supports | S, optional |
-| 5 | Quick CSV plot | "Plot CSV": choose any output CSV, pick x and y, see a plot at once | Outputs lists CSVs as files; the dashboard shows the plots RAVEN wrote, but you cannot plot a CSV ad hoc | "Plot" on any CSV in Outputs and Results: x/y column pickers, several y, log axes, export the plot | M |
-| 6 | Runs and folders as first-class | A filtered list of existing runs, Browse to any folder, Open output folder, open a dashboard by path | Recent runs and Browse exist in the dashboard under Run > Outputs | Build the top-level Results view from `PLAN.md` section 1; add a filter to the runs list and "Reveal folder" | M |
-| 7 | Compact dashboards | Server-built compact dashboard of a run's outputs | The dashboard with empty slots replaces it | Nothing to port; the empty-slot dashboard is the chosen design | none |
-| 8 | Launch modes for LAN/HPC | `--mode local/private/public`, aware of SSH tunnels; an environment variable sets the mode | `--host` exists, defaults to 127.0.0.1, with no modes and no guidance | `--mode` with the same meanings, a startup line with the SSH tunnel command, and a warning when bound to 0.0.0.0 (Studio runs decks, so an open port runs code) | S |
+| 5 | ~~Quick CSV plot~~ | ~~"Plot CSV": choose any output CSV, pick x and y, see a plot at once~~ | ~~Outputs lists CSVs as files; the dashboard shows the plots RAVEN wrote, but you cannot plot a CSV ad hoc~~ | ~~"Plot" on any CSV in Outputs and Results: x/y column pickers, several y, log axes, export the plot~~ | **Done (63ed1e7a4): Plot on every CSV** |
+| 6 | ~~Runs and folders as first-class~~ | ~~A filtered list of existing runs, Browse to any folder, Open output folder, open a dashboard by path~~ | ~~Recent runs and Browse exist in the dashboard under Run > Outputs~~ | ~~Build the top-level Results view from `PLAN.md` section 1; add a filter to the runs list and "Reveal folder"~~ | **Done (62b40ea8e): Results view** |
+| 7 | ~~Compact dashboards~~ | ~~Server-built compact dashboard of a run's outputs~~ | ~~The dashboard with empty slots replaces it~~ | ~~Nothing to port; the empty-slot dashboard is the chosen design~~ | **Nothing to port** |
+| 8 | ~~Launch modes for LAN/HPC~~ | ~~`--mode local/private/public`, aware of SSH tunnels; an environment variable sets the mode~~ | ~~`--host` exists, defaults to 127.0.0.1, with no modes and no guidance~~ | ~~`--mode` with the same meanings, a startup line with the SSH tunnel command, and a warning when bound to 0.0.0.0 (Studio runs decks, so an open port runs code)~~ | **Done (63ed1e7a4): --mode** |
 | 9 | Project workspace | API for a project folder's layout (with save), inventory and KPI series | None | Decide first: a generic "project" (a folder of decks and runs) is useful, but the old routes are plugin-specific and belong behind the plugin hooks | decision |
 | 10 | Density switch | Compact/comfortable density | One density | A density setting in the top bar (tokens already centralize spacing) | S |
 
@@ -173,12 +173,12 @@ Fill in below which rows you want, and in what order:
 
 | Row | Keep? | Priority | Notes |
 |---|---|---|---|
-| 1.1 | | | |
-| 1.2 | | | |
-| 1.3 | | | |
+| ~~1.1~~ | borrowed | | Done: real-deck blocks in the palette (599 blocks, 252 types) |
+| ~~1.2~~ | borrowed | | Done (63ed1e7a4, 0d4189daa, 49cfd5cac, fa2660467): Create it / Create all missing, Set type, companion graph |
+| ~~1.3~~ | borrowed | | Done (63ed1e7a4): Next blank, F8 |
 | 1.4 | | | |
-| 1.5 | | | |
-| 1.6 | | | |
-| 1.8 | | | |
+| ~~1.5~~ | borrowed | | Done (63ed1e7a4): Plot on every CSV |
+| ~~1.6~~ | borrowed | | Done (62b40ea8e): Results view |
+| ~~1.8~~ | borrowed | | Done (63ed1e7a4): --mode |
 | 1.9 | | | |
 | 1.10 | | | |
