@@ -4,8 +4,9 @@
 // exactly what Save writes, and it updates as fields are edited in the inspector.
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Code2, Pin, PinOff, X } from 'lucide-react'
+import { Code2, Pin, PinOff, Trash2, X } from 'lucide-react'
 import { useDeck } from '../lib/store'
+import { discardableId, discardJustAdded } from '../lib/discard'
 import { useSpecs, specKey } from '../lib/specs'
 import { toXML } from '../lib/deck'
 import { blanksOf, type Blank } from '../lib/blanks'
@@ -68,6 +69,7 @@ export default function XmlPreview() {
   const blockTag = path?.[1]?.tag ?? ''
   const l = look(blockTag)
   const isNew = !!added && added.id === shownId
+  const canDiscard = useDeck(s => !!shownId && discardableId(s) === shownId)
 
   return (
     <>
@@ -84,6 +86,12 @@ export default function XmlPreview() {
                 {[...where.slice(1), `${node.tag}${node.attrs.name ? ` "${node.attrs.name}"` : ''}`].join(' › ')}
               </span>
               <span className="ml-auto flex items-center gap-0.5">
+                {canDiscard && (
+                  <button className="btn-quiet h-7 px-2 text-xs text-ink-2 hover:text-bad" onClick={() => { discardJustAdded(); setOpen(false) }}
+                    title="Added by mistake? Remove it (Cmd Z brings it back)">
+                    <Trash2 size={13} aria-hidden />Remove
+                  </button>
+                )}
                 <button className="icon-btn" onClick={togglePin} aria-pressed={pinned}
                   title={pinned ? 'Unpin: open only after adding a block' : 'Pin open: follow the selection'}>
                   {pinned ? <PinOff size={14} /> : <Pin size={14} />}

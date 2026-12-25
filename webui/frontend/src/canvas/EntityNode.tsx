@@ -7,13 +7,14 @@
 import { memo, useMemo } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { motion } from 'motion/react'
-import { AlertTriangle, CircleCheck, Loader } from 'lucide-react'
+import { AlertTriangle, CircleCheck, Loader, X } from 'lucide-react'
 import { look } from '../lib/blocks'
 import { portsWithRefs, type Entity, type PortSpec, type Ref } from '../lib/graph'
 import type { Issue } from '../lib/issues'
 import type { NodeSpec } from '../lib/types'
 import { useInteraction } from './interaction'
 import { useDeck } from '../lib/store'
+import { discardableId, discardJustAdded } from '../lib/discard'
 
 export interface EntityData extends Record<string, unknown> {
   entity: Entity
@@ -127,6 +128,7 @@ function EntityNodeView({ data, selected, dragging }: NodeProps & { data: Entity
   const dropNode = useInteraction(s => s.dropNode)
   const runningStep = useInteraction(s => s.running.step)
   const detail = useDeck(s => s.detail)
+  const canDiscard = useDeck(s => discardableId(s) === entity.id)
   const isSource = connecting?.fromEntity === entity.id
   const acceptsIt = !!connecting && !isSource && (
     connecting.fromPort !== null ? connecting.accepts.includes(entity.block) : ports.some(p => p.accepts.includes(connecting.fromBlock)))
@@ -161,6 +163,13 @@ function EntityNodeView({ data, selected, dragging }: NodeProps & { data: Entity
       {landed && (
         <motion.div className="pointer-events-none absolute inset-0 rounded-m" style={{ border: `2px solid ${l.hue}` }}
           initial={{ opacity: 0.7, scale: 1 }} animate={{ opacity: 0, scale: 1.18 }} transition={{ duration: 0.55, ease: [0.2, 0.7, 0.3, 1] }} />
+      )}
+      {canDiscard && (
+        <button className="nodrag nopan absolute -top-2.5 -right-2.5 z-10 w-6 h-6 rounded-full border border-line bg-panel shadow-2 flex items-center justify-center text-ink-2 hover:text-bad hover:border-bad cursor-pointer"
+          onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); discardJustAdded() }}
+          aria-label={`Remove ${entity.name}, added by mistake`} title="Added by mistake? Remove it (Cmd Z brings it back)">
+          <X size={13} aria-hidden />
+        </button>
       )}
       <div className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-m" style={{ background: l.hue }} />
       <div className="border border-line rounded-m">
