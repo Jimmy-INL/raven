@@ -22,7 +22,18 @@ rules are in [DESIGN.md](DESIGN.md); how to run it is in [README.md](README.md).
 cannot see Studio's runs except through the folder browser. That has to end: the dashboard
 belongs inside Studio.
 
-### Proposed design: a top-level "Results" view
+### Decided and built (2026-12-24): a top-level "Results" view
+
+**Status: built** (`modes/ResultsMode.tsx`, uncommitted on `studio_workflows`). Run bar (which folder,
+how it got there, the deck that wrote it, when; a warning when that is not the open deck), picker
+(This deck's last run / Recent runs with a filter / Browse...), tabs **Plots** (the dashboard iframe,
+URL contract unchanged) and **Data files** (Outputs + CsvPlot over any folder, through the read-only
+`/api/results/files` and `/api/results/csv` routes). A clean run switches to Results with a "Back to the
+log" toast; Run keeps only its log plus "Open in Results". `?run=` deep link, key `5` (Explore moved
+to `6`), last folder remembered per deck. Still open: the dashboard keeps its own run bar inside the
+iframe (it cannot change), so the two pickers are kept in step by its `dashboard:run` message.
+
+The design as proposed:
 
 Studio's top bar becomes **Canvas | Outline | XML | Run | Results**, all over the same deck:
 
@@ -50,7 +61,7 @@ the good parts of that work:
   (`/api/runs/{id}/file/{relPath:path}` and `/api/runs/{id}/file/{name}`), one from each
   session. Only one can remain.
 
-**Decision needed:** which work the Studio worktree keeps (that session's, mine, or a merge as
+**Resolved:** Results is its own top-level view; the Run view's Outputs toggle is gone and Outputs is its Data files tab; the duplicate `runFile` route is gone. Original question: which work the Studio worktree keeps (that session's, mine, or a merge as
 above), and whether Results is its own top-level view (proposed) or a tab inside Run.
 
 ## 2. The output dashboard (the preview to fold in)

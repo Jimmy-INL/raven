@@ -162,8 +162,38 @@ export const api = {
   // a large printed CSV, thinned on the server to at most maxRows evenly strided rows
   csvSample: (id: string, path: string, maxRows: number) =>
     get<CsvSample>(`/api/runs/${id}/csv/${path.split('/').map(encodeURIComponent).join('/')}?maxRows=${maxRows}`),
+  // any run folder (Results view): read-only, nothing outside the folder
+  resultRuns: (limit = 60) => get<{ runs: ResultRun[] }>(`/api/results/runs?limit=${limit}`),
+  resultDirs: (path = '') => get<ResultDirs>(`/api/results/dirs?path=${encodeURIComponent(path)}`),
+  resultFiles: (folder: string) => get<FolderOutputs>(`/api/results/files?run=${encodeURIComponent(folder)}`),
+  resultFileUrl: (folder: string, path: string) => `/api/results/file?root=${encodeURIComponent(folder)}&path=${encodeURIComponent(path)}`,
+  resultCsv: (folder: string, path: string, maxRows: number) =>
+    get<CsvSample>(`/api/results/csv?run=${encodeURIComponent(folder)}&path=${encodeURIComponent(path)}&maxRows=${maxRows}`),
 }
 
 export interface OutputFile { path: string; name: string; kind: 'image' | 'pdf' | 'html' | 'table' | 'text'; size: number; modified: number }
-export interface RunOutputs { folder: string | null; files: OutputFile[]; total?: number }
+export interface RunOutputs { folder: string | null; files: OutputFile[]; total?: number; truncated?: boolean }
+export interface FolderOutputs extends RunOutputs { modified: number | null; deck: string | null; deckDir: string | null; runId: string | null }
 export interface CsvSample { columns: string[]; rows: string[][]; total: number; step: number }
+export interface ResultRun { name: string; path: string; deck: string | null; figures: number; modified: number; studio: string | null }
+export interface ResultDirs { path: string; parent: string | null; figures: number; dirs: { name: string; path: string; figures: number }[] }
+
+/** a file URL with its modification time, so a re-run shows the new file, not the browser's copy */
+export const stamped = (url: string, modified: number) => `${url}${url.includes('?') ? '&' : '?'}t=${Math.round(modified)}`
+
+/** where the Data files list reads from: a Studio run (only what it wrote) or any folder */
+export interface OutputSource {
+  key: string
+  live: boolean                 // still being written: poll
+  list: () => Promise<RunOutputs>
+  fileUrl: (path: string) => string
+  csvSample: (path: string, maxRows: number) => Promise<CsvSample>
+}
+export const runOutputs = (run: RunSummary): OutputSource => ({
+  key: `run:${run.id}`, live: run.status === 'running' || run.status === 'queued',
+  list: () => api.outputs(run.id), fileUrl: p => api.fileUrl(run.id, p), csvSample: (p, n) => api.csvSample(run.id, p, n),
+})
+export const folderOutputs = (folder: string): OutputSource => ({
+  key: `dir:${folder}`, live: false,
+  list: () => api.resultFiles(folder), fileUrl: p => api.resultFileUrl(folder, p), csvSample: (p, n) => api.resultCsv(folder, p, n),
+})

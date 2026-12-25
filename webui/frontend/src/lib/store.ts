@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import type { DeckNode, ValidationResult } from './types'
 import { emptyDeck, updateNode } from './deck'
 
-export type Mode = 'canvas' | 'outline' | 'xml' | 'run' | 'explore'
+export type Mode = 'canvas' | 'outline' | 'xml' | 'run' | 'results' | 'explore'
 export type Detail = 'full' | 'essentials' | 'guided'
 export type Theme = 'light' | 'dark'
 
@@ -35,7 +35,8 @@ interface DeckState {
   setFolderAsk: (f: (() => void) | null) => void
   inputFile: { name: string; text: string } | null   // a plugin input opened in the Explore view (not a RAVEN deck)
   interfaceCheck: boolean      // run RAVEN with its interfaceCheck flag (codes write inputs but are not executed)
-  added: { id: string; at: number } | null   // the node a palette drop just created (the XML preview opens on it)
+  added: { id: string; at: number; depth: number } | null   // the node a palette drop just created (the XML preview opens on it);
+                                                            // depth = undo history length right after the add
   setAdded: (id: string | null) => void
   setInterfaceCheck: (v: boolean) => void
   setInputFile: (f: { name: string; text: string } | null) => void
@@ -89,7 +90,7 @@ export const useDeck = create<DeckState>((set, get) => ({
   setFolderAsk: folderAsk => set({ folderAsk }),
   inputFile: null,
   added: null,
-  setAdded: id => set({ added: id ? { id, at: Date.now() } : null }),
+  setAdded: id => set({ added: id ? { id, at: Date.now(), depth: get().past.length } : null }),
   interfaceCheck: stored<'1' | '0'>('studio.interfaceCheck', '0') === '1',
   setInterfaceCheck: interfaceCheck => { store('studio.interfaceCheck', interfaceCheck ? '1' : '0'); set({ interfaceCheck }) },
   setInputFile: inputFile => set({ inputFile }),

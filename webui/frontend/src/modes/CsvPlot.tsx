@@ -1,4 +1,4 @@
-// Quick plot of printed CSVs (Run > Outputs > Plot): pick x and one or more y columns, lines or
+// Quick plot of printed CSVs (Results > Data files > Plot): pick x and one or more y columns, lines or
 // points, log axes, a hover readout, and export of what is shown (PNG or CSV). A numbered series
 // (histories_0..N.csv) shows one file at a time or overlays a few. Loaded lazily together with
 // uPlot, so the main bundle does not carry the chart library. Separate from the Plots dashboard.
@@ -7,7 +7,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import './csvplot.css'
 import { ChartLine, ChartScatter, ChevronLeft, ChevronRight, FileDown, ImageDown, X } from 'lucide-react'
-import { api, type OutputFile, type RunSummary } from '../lib/api'
+import { stamped, type OutputFile, type OutputSource } from '../lib/api'
 import { alignSeries, alignedToCsv, parseCsv, typeColumns, type Column, type PlotSource } from '../lib/csv'
 
 const BIG = 5 * 1024 * 1024      // larger files are thinned by the server before they are sent
@@ -22,13 +22,13 @@ const PALETTE = {
 
 interface Loaded { columns: Column[]; rows: number; total: number; step: number }
 const cache = new Map<string, Promise<Loaded>>()
-function load(run: RunSummary, f: OutputFile): Promise<Loaded> {
-  const key = `${run.id}\u0000${f.path}\u0000${f.modified}`
+function load(source: OutputSource, f: OutputFile): Promise<Loaded> {
+  const key = `${source.key}\u0000${f.path}\u0000${f.modified}`
   let p = cache.get(key)
   if (!p) {
     const table = f.size > BIG
-      ? api.csvSample(run.id, f.path, SAMPLE_ROWS).then(s => ({ t: { columns: s.columns, rows: s.rows }, total: s.total, step: s.step }))
-      : fetch(`${api.fileUrl(run.id, f.path)}?t=${Math.round(f.modified)}`).then(async r => {
+      ? source.csvSample(f.path, SAMPLE_ROWS).then(s => ({ t: { columns: s.columns, rows: s.rows }, total: s.total, step: s.step }))
+      : fetch(stamped(source.fileUrl(f.path), f.modified)).then(async r => {
         if (!r.ok) throw new Error(`${r.status} ${r.statusText}`)
         const t = parseCsv(await r.text())
         return { t, total: t.rows.length, step: 1 }
@@ -76,7 +76,7 @@ function download(blob: Blob, name: string) {
 
 const monotonic = (v: Float64Array) => { for (let i = 1; i < v.length; i++) if (v[i] < v[i - 1]) return false; return true }
 
-export default function CsvPlot({ run, files, title, initial, onClose }: { run: RunSummary; files: OutputFile[]; title: string; initial?: string; onClose: () => void }) {
+export default function CsvPlot({ source, files, title, initial, onClose }: { source: OutputSource; files: OutputFile[]; title: string; initial?: string; onClose: () => void }) {
   const theme = useTheme()
   const [chosen, setChosen] = useState<string[]>(() => [initial && files.some(f => f.path === initial) ? initial : files[0].path])
   const [loaded, setLoaded] = useState<Record<string, Loaded>>({})
@@ -106,11 +106,11 @@ export default function CsvPlot({ run, files, title, initial, onClose }: { run: 
     for (const p of chosen) {
       const f = byPath.get(p)
       if (!f || loaded[p] || errors[p]) continue
-      load(run, f).then(l => { if (live) setLoaded(s => ({ ...s, [p]: l })) })
+      load(source, f).then(l => { if (live) setLoaded(s => ({ ...s, [p]: l })) })
         .catch(e => { if (live) setErrors(s => ({ ...s, [p]: String(e) })) })
     }
     return () => { live = false }
-  }, [chosen, byPath, run, loaded, errors])
+  }, [chosen, byPath, source, loaded, errors])
 
   const sources: PlotSource[] = useMemo(() => chosen.filter(p => loaded[p]).map(p => ({ label: p, columns: loaded[p].columns })), [chosen, loaded])
   const numeric = useMemo(() => {

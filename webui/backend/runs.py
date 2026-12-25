@@ -39,6 +39,70 @@ OUTPUT_KINDS = {
   '.csv': 'table', '.txt': 'text', '.xml': 'text', '.json': 'text', '.log': 'text',
 }
 MAX_OUTPUTS = 500
+MAX_SCANNED = 20000     # files looked at when listing a folder (a browsed folder can be a whole tree)
+MAX_DEPTH = 6
+SKIP_DIRS = ('node_modules', '__pycache__')
+
+
+def fileInside(root, relPath):
+  """
+    A file inside a folder, refusing anything that resolves outside it (`..`, absolute paths, symlinks).
+    @ In, root, Path, the folder
+    @ In, relPath, str, path relative to it
+    @ Out, path, Path or None, the resolved file when it exists inside the folder
+  """
+  base = Path(root).resolve()
+  path = (base / relPath).resolve()
+  if base != path and base not in path.parents:
+    return None
+  return path if path.is_file() else None
+
+
+def listOutputs(folder, since=None):
+  """
+    Output files in a folder and its subfolders (plots, printed CSVs, text, PDFs), plots first.
+    Hidden files and folders (the dashboard's preview cache) are skipped, symlinks are not followed
+    out of the folder, and the walk stops after MAX_SCANNED files so a large tree stays quick.
+    @ In, folder, Path or None, the folder
+    @ In, since, float, optional, only files modified at or after this time (epoch seconds)
+    @ Out, outputs, dict, {'folder', 'files': [{'path', 'name', 'kind', 'size', 'modified'}], 'total', 'truncated'}
+  """
+  files = []
+  truncated = False
+  root = Path(folder).resolve() if folder is not None else None
+  if root is not None and root.is_dir():
+    scanned = 0
+    for here, dirs, names in os.walk(root, followlinks=False):
+      depth = len(Path(here).relative_to(root).parts)
+      dirs[:] = [] if depth >= MAX_DEPTH else sorted(d for d in dirs if not d.startswith('.') and d not in SKIP_DIRS)
+      for name in names:
+        scanned += 1
+        if scanned > MAX_SCANNED:
+          truncated = True
+          break
+        kind = OUTPUT_KINDS.get(Path(name).suffix.lower())
+        if kind is None or name.startswith('.'):
+          continue
+        path = Path(here) / name
+        if path.is_symlink() and root not in path.resolve().parents:
+          continue
+        try:
+          stat = path.stat()
+        except OSError:
+          continue
+        if since is not None and stat.st_mtime < since:
+          continue
+        files.append({'path': path.relative_to(root).as_posix(), 'name': name, 'kind': kind,
+                      'size': stat.st_size, 'modified': stat.st_mtime})
+      if truncated:
+        break
+  # plots first, so a deck that prints one CSV per sample (HistorySet: histories_0..N.csv) cannot
+  # push its plots past the cap; the count is reported so the GUI can say what was left out
+  rank = {'image': 0, 'html': 1, 'pdf': 2, 'table': 3, 'text': 4}
+  numbered = re.compile(r'_\d+\.[^./]+$')    # histories_17.csv: one of a per-sample series, kept last
+  files.sort(key=lambda f: (bool(numbered.search(f['name'])), rank[f['kind']], -f['modified']))
+  return {'folder': str(root) if root is not None else None, 'files': files[:MAX_OUTPUTS], 'total': len(files),
+          'truncated': truncated}
 
 
 def workingDirOf(xml, base):
@@ -211,32 +275,12 @@ class RunManager:
       Files a run wrote into its working directory (plots, printed CSVs, ...), newest first. Only files
       changed since the run started count, so outputs left by earlier runs of the same deck do not show.
       @ In, runId, str, run id
-      @ Out, outputs, dict, {'folder', 'files': [{'path', 'name', 'kind', 'size', 'modified'}]} or None
+      @ Out, outputs, dict, {'folder', 'files': [{'path', 'name', 'kind', 'size', 'modified'}], 'total'} or None
     """
     run = self._runs.get(runId)
     if run is None:
       return None
-    folder = run.workingDir
-    files = []
-    if folder is not None and folder.is_dir():
-      for path in folder.rglob('*'):
-        if not path.is_file() or path.name.startswith('.'):
-          continue
-        kind = OUTPUT_KINDS.get(path.suffix.lower())
-        if kind is None:
-          continue
-        stat = path.stat()
-        if stat.st_mtime < run.started - 1:
-          continue
-        files.append({'path': path.relative_to(folder).as_posix(), 'name': path.name, 'kind': kind,
-                      'size': stat.st_size, 'modified': stat.st_mtime})
-    # plots first, so a deck that prints one CSV per sample (HistorySet: histories_0..N.csv) cannot
-    # push its plots past the cap; the count is reported so the GUI can say what was left out
-    rank = {'image': 0, 'html': 1, 'pdf': 2, 'table': 3, 'text': 4}
-    numbered = re.compile(r'_\d+\.[^./]+$')    # histories_17.csv: one of a per-sample series, kept last
-    files.sort(key=lambda f: (bool(numbered.search(f['name'])), rank[f['kind']], -f['modified']))
-    total = len(files)
-    return {'folder': str(folder) if folder else None, 'files': files[:MAX_OUTPUTS], 'total': total}
+    return listOutputs(run.workingDir, since=run.started - 1)
 
   def outputFile(self, runId, relPath):
     """
@@ -248,11 +292,7 @@ class RunManager:
     run = self._runs.get(runId)
     if run is None or run.workingDir is None:
       return None
-    root = run.workingDir.resolve()
-    path = (root / relPath).resolve()
-    if root != path and root not in path.parents:
-      return None
-    return path if path.is_file() else None
+    return fileInside(run.workingDir, relPath)
 
 
 if sys.platform == 'win32':   # pragma: no cover - RAVEN's launcher is a bash script

@@ -42,7 +42,7 @@ from . import runscan as runscanModule
 from . import schema as schemaModule
 from . import workflows as workflowsModule
 from .docs import summary, toMarkdown
-from .runs import RunManager
+from .runs import RunManager, fileInside, listOutputs
 from .validate import validateDeck
 
 FRONTEND = Path(__file__).resolve().parents[1] / 'frontend' / 'dist'
@@ -579,11 +579,94 @@ def resultFile(root: str, path: str):
     @ In, path, str, path inside it
     @ Out, FileResponse, the file
   """
+  return FileResponse(_resultTarget(root, path))
+
+
+def _resultFolder(run):
+  """
+    A run folder named by the Results view: any existing folder, as the dashboard routes accept.
+    @ In, run, str, the folder
+    @ Out, folder, Path, the resolved folder (HTTP 404 when it is not a folder)
+  """
+  folder = Path(run).expanduser().resolve() if run else None
+  if folder is None or not folder.is_dir():
+    raise HTTPException(404, f'no folder {run}')
+  return folder
+
+
+def _resultTarget(root, path):
+  """
+    A file inside a run folder; anything resolving outside it (`..`, absolute paths, symlinks) is refused.
+    @ In, root, str, the run folder
+    @ In, path, str, path inside it
+    @ Out, target, Path, the resolved file (HTTP 404 when it is not a file inside the folder)
+  """
   base = Path(root).expanduser().resolve()
-  target = (base / path).resolve()
-  if base not in target.parents or not target.is_file():
+  target = fileInside(base, path) if path else None
+  if target is None or target == base:
     raise HTTPException(404, f'{path} is not in {base}')
-  return FileResponse(target)
+  return target
+
+
+def _writerOf(folder):
+  """
+    The deck that writes into a folder, when it can be told: a Studio run of this session whose working
+    directory it is, else a <Simulation> deck in the folder or its parent whose WorkingDir names it.
+    @ In, folder, Path, the resolved folder
+    @ Out, writer, dict, {'deck', 'deckDir', 'runId'} (None where unknown)
+  """
+  import xml.etree.ElementTree as ET
+  for summary in RUNS.all():
+    run = RUNS.get(summary['id'])
+    if run is not None and run.workingDir is not None and Path(run.workingDir).resolve() == folder:
+      scratch = run.deckPath.parent == run.logPath.parent
+      return {'deck': run.name, 'deckDir': None if scratch else str(run.deckPath.parent), 'runId': run.id}
+  for deck in sorted([*folder.glob('*.xml'), *folder.parent.glob('*.xml')]):
+    if deck.name.startswith('.'):
+      continue
+    try:
+      if deck.stat().st_size > 5_000_000:
+        continue
+      root = ET.parse(deck).getroot()
+    except (ET.ParseError, OSError):
+      continue
+    if root.tag != 'Simulation':
+      continue
+    wd = (root.findtext('RunInfo/WorkingDir') or '.').strip()
+    target = Path(wd).resolve() if Path(wd).is_absolute() else (deck.parent / wd).resolve()
+    if target == folder:
+      return {'deck': deck.name, 'deckDir': str(deck.parent), 'runId': None}
+  return {'deck': None, 'deckDir': None, 'runId': None}
+
+
+@app.get('/api/results/files')
+def resultFiles(run: str):
+  """
+    Output files of any run folder (plots, printed CSVs, text, PDFs), for the Results view's Data files.
+    Read-only; the same folders as the dashboard routes.
+    @ In, run, str, the run folder
+    @ Out, dict, {'folder', 'files', 'total', 'truncated', 'modified', 'deck', 'deckDir', 'runId'}
+  """
+  folder = _resultFolder(run)
+  out = listOutputs(folder)
+  out['modified'] = max((f['modified'] for f in out['files']), default=None)
+  out.update(_writerOf(folder))
+  return out
+
+
+@app.get('/api/results/csv')
+def resultCsv(run: str, path: str, maxRows: int = csvdataModule.MAX_ROWS_DEFAULT):
+  """
+    A printed CSV of any run folder, thinned to at most maxRows evenly strided rows (see runCsv).
+    @ In, run, str, the run folder
+    @ In, path, str, path of a .csv inside it
+    @ In, maxRows, int, optional, most data rows to return
+    @ Out, dict, {'columns', 'rows', 'total', 'step'}, see csvdata.sampleCsv
+  """
+  target = _resultTarget(_resultFolder(run), path)
+  if target.suffix.lower() != '.csv':
+    raise HTTPException(400, f'{path} is not a CSV file')
+  return csvdataModule.sampleCsv(target, maxRows)
 
 
 @app.post('/api/runs/{runId}/stop')

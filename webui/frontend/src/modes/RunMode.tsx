@@ -1,8 +1,9 @@
 // Run console: start RAVEN on the deck, follow its log, see which step is running. The step that is
-// running pulses on the canvas, and its wires flow.
+// running pulses on the canvas, and its wires flow. A run that finishes cleanly opens in Results (its
+// working directory); a failed one stays on the log.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, CircleCheck, CircleStop, FlaskConical, Loader, Play, TriangleAlert, XCircle } from 'lucide-react'
+import { BarChart3, Check, CircleCheck, CircleStop, FlaskConical, Loader, Play, TriangleAlert, XCircle } from 'lucide-react'
 import { useDeck } from '../lib/store'
 import { api, type RunSummary } from '../lib/api'
 import type { ValidationError } from '../lib/types'
@@ -10,7 +11,7 @@ import { toXML } from '../lib/deck'
 import { sequenceOf } from '../lib/graph'
 import { useInteraction } from '../canvas/interaction'
 import { useEnv } from '../shell/EnvStatus'
-import RunResults from './RunResults'
+import { useResults } from '../lib/results'
 
 const STEP_LINE = /-- Beginning (\w+) step "([^"]+)"/g
 
@@ -21,6 +22,7 @@ export function useRunner() {
   // what Validate found when Run was pressed: the run was not started (Run anyway overrides)
   const [blocked, setBlocked] = useState<ValidationError[] | null>(null)
   const offset = useRef(0)
+  const watched = useRef(new Set<string>())    // runs started here, not yet seen to end
   const setRunning = useInteraction(s => s.setRunning)
   useEffect(() => { api.runs().then(setRuns).catch(() => {}) }, [])
   useEffect(() => {
@@ -36,7 +38,11 @@ export function useRunner() {
         if (r.log.text) setLog(l => (l + r.log.text).slice(-400_000))
         setRuns(rs => [r.run, ...rs.filter(x => x.id !== r.run.id)])
         if (r.run.status === 'running' || r.run.status === 'queued') setTimeout(tick, 700)
-        else { setRunning({ step: null, runId: null }); void useEnv.getState().refresh(true) }   // the env may have been fixed meanwhile
+        else {
+          setRunning({ step: null, runId: null })
+          void useEnv.getState().refresh(true)   // the env may have been fixed meanwhile
+          if (watched.current.delete(r.run.id) && r.run.status === 'done') void showResults(r.run)
+        }
       } catch { if (live) setTimeout(tick, 1500) }
     }
     tick()
@@ -63,6 +69,7 @@ export function useRunner() {
     }
     setBlocked(null)
     const r = await api.startRun(xml, deckName, deckDir, { ignoreVersions, interfaceCheck })
+    watched.current.add(r.id)
     setRuns(rs => [r, ...rs])
     setCurrent(r.id)
   }
@@ -70,6 +77,25 @@ export function useRunner() {
 }
 
 type Runner = ReturnType<typeof useRunner>
+
+/** open Results on a Studio run's working directory; from the Run view it switches there (with a way back) */
+export async function openRunResults(run: RunSummary, opts: { switchTo: boolean }): Promise<boolean> {
+  const folder = await api.outputs(run.id).then(o => o.folder).catch(() => null)
+  if (!folder) return false
+  const { deckName, setMode } = useDeck.getState()
+  const finished = run.status === 'running' || run.status === 'queued' ? null : run.started + run.elapsed
+  useResults.getState().open({ folder, source: 'run', runId: run.id, runName: run.name, finished }, deckName, { tab: 'plots' })
+  if (opts.switchTo) setMode('results')
+  return true
+}
+// a run started here just finished cleanly: in the Run view switch to its results, elsewhere offer them
+async function showResults(run: RunSummary) {
+  const inRun = useDeck.getState().mode === 'run'
+  if (!await openRunResults(run, { switchTo: inRun })) return
+  useResults.getState().setNotice(inRun
+    ? { text: `${run.name} finished. Showing its results.`, action: 'log' }
+    : { text: `${run.name} finished.`, action: 'results' })
+}
 
 const STATUS = {
   queued: { icon: Loader, cls: 'text-ink-2', label: 'Queued', spin: true },
@@ -95,10 +121,18 @@ export default function RunMode({ runner }: { runner: Runner }) {
     return hits.length ? hits : null
   }, [log])
   const s = run ? STATUS[run.status] : null
-  // Log while it runs; Outputs (the plot dashboard) once it has finished cleanly
-  const [view, setView] = useState<'log' | 'outputs'>('log')
-  const finishedOk = run?.status === 'done'
-  useEffect(() => { setView(finishedOk ? 'outputs' : 'log') }, [run?.id, finishedOk])
+  // what the run wrote is shown in Results; offer it once there is something to show
+  const [outputs, setOutputs] = useState(0)
+  useEffect(() => {
+    setOutputs(0)
+    if (!run) return
+    let live = true
+    const look = () => api.outputs(run.id).then(o => { if (live) setOutputs(o.files.length) }).catch(() => {})
+    void look()
+    if (run.status !== 'running' && run.status !== 'queued') return () => { live = false }
+    const t = setInterval(look, 3000)
+    return () => { live = false; clearInterval(t) }
+  }, [run?.id, run?.status])   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="grid grid-cols-[280px_1fr] h-full min-h-0">
       <aside className="border-r border-line bg-panel flex flex-col min-h-0">
@@ -152,18 +186,12 @@ export default function RunMode({ runner }: { runner: Runner }) {
               {run.interfaceCheck && <span className="chip bg-cherenkov-soft text-cherenkov font-normal" title="Started with RAVEN's interfaceCheck flag: code inputs were written, the codes were not run">interface check</span>}
             </span>
           ) : <span className="text-sm text-ink-2">RAVEN runs the deck {deckDir ? <>from <code className="font-code text-ink">{deckDir}</code></> : 'in a fresh folder'}.</span>}
-          {run && (
-            <div className="ml-4 flex items-center rounded-s border border-line p-0.5" role="tablist" aria-label="Run view">
-              {(['log', 'outputs'] as const).map(v => (
-                <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
-                  className={`h-7 px-2.5 rounded-[5px] text-xs cursor-pointer ${view === v ? 'bg-cher text-on-cher' : 'text-ink-2 hover:bg-sunk'}`}>
-                  {v === 'log' ? 'Log' : 'Outputs'}
-                </button>
-              ))}
-            </div>
+          {run && outputs > 0 && (
+            <button className="btn-line ml-2" onClick={() => void openRunResults(run, { switchTo: true })} title={`${outputs} output file${outputs === 1 ? '' : 's'} in this run's working directory`}>
+              <BarChart3 size={14} aria-hidden />Open in Results
+            </button>
           )}
-          {view === 'log' && <label className="ml-auto flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} className="accent-[var(--cherenkov)]" />Follow log</label>}
-          {view === 'outputs' && <span className="ml-auto" />}
+          <label className="ml-auto flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} className="accent-[var(--cherenkov)]" />Follow log</label>
           <InterfaceCheckSwitch />
           {run?.status === 'running'
             ? <button className="btn-line text-bad" onClick={runner.stop}><CircleStop size={14} aria-hidden />Stop</button>
@@ -203,14 +231,12 @@ export default function RunMode({ runner }: { runner: Runner }) {
             <pre className="mt-1 text-2xs font-code text-ink whitespace-pre-wrap">{errors.join('\n')}</pre>
           </div>
         )}
-        {view === 'outputs' && run ? <div className="flex-1 min-h-0"><RunResults run={run} /></div> : (
         <pre ref={pre} className="flex-1 min-h-0 overflow-auto m-4 rounded-m border border-line bg-sunk p-3 text-[12px] leading-[18px] font-code text-ink-2 whitespace-pre-wrap"
           onScroll={e => { const el = e.currentTarget; setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40) }}>
           {log ? log.split('\n').map((l, i) => (
             <div key={i} className={/-- Beginning/.test(l) ? 'text-cher font-medium' : /ERROR|Traceback/.test(l) ? 'text-bad' : /WARNING/.test(l) ? 'text-warn' : ''}>{l || ' '}</div>
           )) : <span className="text-ink-3">{run ? 'Waiting for output…' : 'Press Run deck. The log streams here, and the running step lights up on the canvas.'}</span>}
         </pre>
-        )}
       </section>
     </div>
   )

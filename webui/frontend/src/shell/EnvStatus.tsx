@@ -37,7 +37,7 @@ export default function EnvStatus() {
   const copy = () => { navigator.clipboard?.writeText(env.fixCommand ?? env.fix).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {}) }
   return (
     <div className="relative">
-      <button className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-s border text-xs font-medium cursor-pointer ${look.chip}`}
+      <button className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-s border text-xs font-medium cursor-pointer whitespace-nowrap ${look.chip}`}
         onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="dialog" data-env={env.state}
         title={env.state === 'ok' ? `RAVEN runs in ${env.env} (Python ${env.pythonVersion}); libraries match this RAVEN` : 'The Python environment RAVEN will run in does not match this RAVEN'}>
         {checking ? <Loader size={13} className="animate-spin" aria-hidden /> : <Icon size={13} className={look.cls} aria-hidden />}

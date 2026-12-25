@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  BookOpen, ChevronDown, CodeXml, FilePlus2, FolderOpen, GraduationCap, Layers, ListTree, Moon, Network, Play, Redo2, Save,
+  BarChart3, BookOpen, ChevronDown, CodeXml, FilePlus2, FolderOpen, GraduationCap, Layers, ListTree, Moon, Network, Play, Redo2, Save,
   ShieldCheck, SquareTerminal, Sun, TextCursorInput, Undo2, Loader, ScanSearch, Wand2,
 } from 'lucide-react'
 import { useDeck, type Detail, type Mode } from '../lib/store'
@@ -24,9 +24,10 @@ const MODES: { id: Mode; label: string; icon: typeof Network; key: string }[] = 
   { id: 'outline', label: 'Outline', icon: ListTree, key: '2' },
   { id: 'xml', label: 'XML', icon: CodeXml, key: '3' },
   { id: 'run', label: 'Run', icon: SquareTerminal, key: '4' },
+  { id: 'results', label: 'Results', icon: BarChart3, key: '5' },
 ]
 // shown only while a plugin input file is open (see modes/ExploreMode.tsx)
-const EXPLORE = { id: 'explore' as Mode, label: 'Explore', icon: ScanSearch, key: '5' }
+const EXPLORE = { id: 'explore' as Mode, label: 'Explore', icon: ScanSearch, key: '6' }
 const DETAILS: { id: Detail; label: string; icon: typeof Layers; hint: string }[] = [
   { id: 'full', label: 'Full', icon: Layers, hint: 'Every setting RAVEN accepts' },
   { id: 'essentials', label: 'Essentials', icon: ListTree, hint: 'Required and already-set settings' },
@@ -156,7 +157,7 @@ function Brand() {
   const [about, setAbout] = useState(false)
   return (
     <>
-      <button className="flex items-center gap-2 pl-1 pr-2 h-9 rounded-s select-none hover:bg-sunk cursor-pointer" onClick={() => setAbout(true)} aria-label="About RAVEN Studio">
+      <button className="flex items-center gap-2 pl-1 pr-2 h-9 rounded-s select-none hover:bg-sunk cursor-pointer shrink-0 whitespace-nowrap" onClick={() => setAbout(true)} aria-label="About RAVEN Studio">
         {/* RAVEN's own raven (doc/misc/RAVEN_Logo.png, as on the VS Code extension), tinted with the theme's ink */}
         <span aria-hidden className="block w-[30px] h-[23px] bg-ink" style={{ WebkitMaskImage: 'url(/brand/raven-mark-small.png)', maskImage: 'url(/brand/raven-mark-small.png)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center' }} />
         <span className="text-sm font-semibold text-ink" style={{ fontStretch: '86%', letterSpacing: '-0.01em' }}>RAVEN Studio</span>
@@ -249,9 +250,9 @@ function DeckMenu({ name }: { name: string }) {
   }
   const item = 'w-full flex items-center gap-2.5 px-2.5 h-8 rounded-s text-sm text-ink hover:bg-sunk cursor-pointer'
   return (
-    <div className="relative">
-      <button className="btn-quiet font-code text-[13px] text-ink" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
-        {name}<ChevronDown size={13} className="text-ink-3" aria-hidden />
+    <div className="relative min-w-0">
+      <button className="btn-quiet font-code text-[13px] text-ink max-w-full" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" title={name}>
+        <span className="truncate">{name}</span><ChevronDown size={13} className="text-ink-3 shrink-0" aria-hidden />
       </button>
       <input ref={file} type="file" accept=".xml,.yaml,.yml,.inp,.txt" hidden onChange={e => e.target.files?.[0] && openFile(e.target.files[0])} />
       <AnimatePresence>
