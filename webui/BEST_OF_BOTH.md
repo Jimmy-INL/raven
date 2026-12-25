@@ -49,7 +49,7 @@ section 1 is done.
 
 ## 3. Missing from both
 
-- The top-level Results view (designed in `PLAN.md` section 1, not built).
+- ~~The top-level Results view~~ built 2026-12-24 (62b40ea8e).
 - Text and PDF outputs shown inside the dashboard (Studio's Outputs shows them as files).
 - Comparing two runs side by side (same plot, two run folders).
 
@@ -148,6 +148,18 @@ checks (dashboard scan byte-identical on 5 folders; input explorers and walkthro
 
 Known limits: the companion hint can place new nodes off screen (no pan); "Finish as a workflow"
 fills only the form's choice answers; ranking is by share, so common types (PointSet) lead.
+
+
+### Later the same day (fa2660467, 62b40ea8e, 30320b506)
+
+| Item | State |
+|---|---|
+| Results view | Done: key 5, any run folder, Plots (dashboard unchanged) + Data files, Run opens it on success, `?run=` links. The dashboard keeps its own run picker inside (its files must not change), kept in step with Studio's |
+| Create it for `<distribution>` / `<function>` | Done; 0 false alarms on the 819 test decks |
+| Common types first in "Create it as:" | Done, from the companion counts |
+| Off-screen companions | Panned into view |
+| Take back a block added by mistake | x on the new block and Remove in the Added panel, until anything else changes |
+| Bug fixed | 49cfd5cac raised false "names X but not its type" on resolved plain-name references |
 
 ## 7. Proposed order
 
