@@ -1,7 +1,7 @@
 // Create a new entity from its schema: required attributes and sub-nodes pre-filled, a unique name.
 import { api } from './api'
 import { findNode, makeNode, scaffold, updateNode } from './deck'
-import { addRef, ENTITY_BLOCKS, entitiesOf, insertEntity, portsFor, refsOf, setSequence, sequenceOf, uniqueName,
+import { addRef, ENTITY_BLOCKS, entitiesOf, insertEntity, NAME_REFS, portsFor, refsOf, setSequence, sequenceOf, uniqueName,
   type Entity, type PortSpec, type Ref } from './graph'
 import { flowEdge, NODE_W } from './layout'
 import type { BlockSummary, DeckNode } from './types'
@@ -63,7 +63,8 @@ export function targetOf(refNode: DeckNode, from: Entity | undefined, blocks: Re
   const type = (refNode.attrs.type ?? '').trim()
   const known = (ENTITY_BLOCKS as readonly string[]).includes(cls)
   const port = from ? portsFor(from.block, from.type).find(p => p.role === refNode.tag) : undefined
-  const candidates = known ? [cls] : (port?.accepts ?? [])
+  // a plain-name reference (<distribution>, <function>) names its block by its tag
+  const candidates = known ? [cls] : (port?.accepts ?? (cls ? undefined : NAME_REFS[refNode.tag]?.slice(0, 1)) ?? [])
   const typesOf = (b: string) => blocks?.[b]?.entities ?? null
   if (type) {
     // without the catalog, trust the reference; with it, the type must be one the block has
@@ -101,7 +102,8 @@ export async function createReferenced(deck: DeckNode, ref: Ref, pick?: Target):
   // a file reference keeps its empty type; anything else names the type it now points at
   const oldType = (refNode.attrs.type ?? '').trim()
   const type = target.block === 'Files' && !oldType ? '' : target.type
-  if (refNode.attrs.class !== target.block || oldType !== type) {
+  // a plain-name reference stays a plain name: RAVEN reads <distribution>dist1</distribution> as it is
+  if (!(live ?? ref).plain && (refNode.attrs.class !== target.block || oldType !== type)) {
     next = updateNode(next, refNode.id, n => ({ ...n, attrs: { ...n.attrs, class: target!.block, type } }))
   }
   return { deck: next, node: made.node, entity: { id: made.node.id, block: target.block, type: target.type, name } }

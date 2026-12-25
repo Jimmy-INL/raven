@@ -46,7 +46,8 @@ export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | un
   // a reference that finds its entity by name but does not say its type: RAVEN needs the type, and the
   // entity it points at already has one, so offer that instead of a bare "type is required"
   const untyped: Issue[] = []
-  for (const r of mine.filter(r => r.to)) {
+  // (plain-name references, <distribution>dist1</distribution>, and names read from plot settings have no type)
+  for (const r of mine.filter(r => r.to && !r.plain && !r.implicit)) {
     const refNode = findById(node, r.id)
     const target = entities.find(e => e.id === r.to)
     if (!refNode || !target || refNode.attrs.class === 'Files' || (refNode.attrs.type ?? '').trim()) continue
@@ -63,7 +64,7 @@ export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | un
     }
   }
   for (const r of mine.filter(r => !r.to)) {
-    issues.push({ entityId: entity.id, nodeId: r.id, kind: 'dangling', field: r.role, message: `${r.role} points at "${r.targetName}", which is not in this deck` })
+    issues.push({ entityId: entity.id, nodeId: r.id, kind: 'dangling', field: r.role, message: `${r.plain ? r.path : r.role} points at "${r.targetName}", which is not in this deck` })
   }
   // RAVEN (Steps/MultiRun.py) refuses a data object that is both an Input and an Output of a MultiRun
   if (entity.block === 'Steps' && entity.type === 'MultiRun') {

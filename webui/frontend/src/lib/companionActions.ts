@@ -4,6 +4,7 @@
 import { create } from 'zustand'
 import { api, type CompanionKind, type CompanionSuggestion, type CompanionTemplateMatch } from './api'
 import { useDeck } from './store'
+import { useInteraction } from '../canvas/interaction'
 import { addRef, BLOCK_RANK, entitiesOf, portsFor, refsOf, type Entity, type Ref } from './graph'
 import { newEntity } from './create'
 import { flowEdge } from './layout'
@@ -24,6 +25,18 @@ export function fetchCompanions(anchor: KindLike, entities: KindLike[]): Promise
     p = api.companions(anchor.block, anchor.type, anchor.subType ?? null, kinds(entities), LIMIT)
     p.catch(() => suggestionCache.delete(key))
     suggestionCache.set(key, p)
+  }
+  return p
+}
+// every link RAVEN's decks make from an anchor kind, whatever the deck already has (for ordering the
+// "Create it as:" choices of a reference the anchor holds); null when the server cannot say
+const roleCache = new Map<string, Promise<CompanionSuggestion[] | null>>()
+export function fetchRoleShares(anchor: KindLike): Promise<CompanionSuggestion[] | null> {
+  const key = suggestionKey(anchor, [])
+  let p = roleCache.get(key)
+  if (!p) {
+    p = api.companions(anchor.block, anchor.type, anchor.subType ?? null, [], 100).catch(() => { roleCache.delete(key); return null })
+    roleCache.set(key, p)
   }
   return p
 }
@@ -127,6 +140,7 @@ export async function addCompanions(anchorId: string, picks: CompanionPick[]): P
     if (s.deck !== before.deck) continue
     for (const e of out.created) if (out.layout[e.id]) s.moveNode(e.id, out.layout[e.id])
     s.commit(out.deck)
+    if (out.created.length) useInteraction.getState().setReveal({ anchor: anchorId, ids: out.created.map(e => e.id) })
     return out.created
   }
   return []

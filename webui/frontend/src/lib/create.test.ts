@@ -18,6 +18,7 @@ const blocks: Record<string, BlockSummary> = {
   Models: summary(['Dummy', 'ExternalModel', 'ROM']),
   DataObjects: summary(['DataSet', 'HistorySet', 'PointSet']),
   Functions: summary(['External']),
+  Distributions: summary(['Beta', 'Normal', 'Uniform']),
   Files: summary(['CSV', 'Input', 'RAVEN']),
 }
 vi.mock('./api', () => ({
@@ -27,7 +28,7 @@ vi.mock('./api', () => ({
   },
 }))
 
-import { parseXML } from './deck'
+import { findNode, parseXML } from './deck'
 import { createAllReferenced, createAndWire, createReferenced, spotBeside, targetOf } from './create'
 import { entitiesOf, portsFor, refsOf, sequenceOf } from './graph'
 import { useDeck } from './store'
@@ -114,6 +115,30 @@ describe('create what a reference names', () => {
     const step = { id: 's', block: 'Steps', type: 'MultiRun', name: 'run' }
     expect(targetOf(at('<Output class="" type="PointSet">out</Output>'), step, blocks))
       .toEqual({ target: { block: 'DataObjects', type: 'PointSet' } })
+  })
+
+  it('creates the distribution a Sampler variable names, asking its type, and keeps the plain name', async () => {
+    const deck = parseXML(`<Simulation><Samplers><MonteCarlo name="mc">
+      <variable name="x"><distribution>dist1</distribution></variable></MonteCarlo></Samplers></Simulation>`)
+    const ref = refTo(deck, 'dist1')
+    expect(ref).toMatchObject({ to: null, plain: true, targetBlock: 'Distributions' })
+    expect(await createReferenced(deck, ref)).toEqual({ choices: [
+      { block: 'Distributions', type: 'Beta' }, { block: 'Distributions', type: 'Normal' }, { block: 'Distributions', type: 'Uniform' },
+    ] })
+    const picked = await createReferenced(deck, ref, { block: 'Distributions', type: 'Uniform' })
+    if ('choices' in picked) throw new Error('expected a created entity')
+    expect(picked.entity).toMatchObject({ block: 'Distributions', type: 'Uniform', name: 'dist1' })
+    // RAVEN reads <distribution> as a plain name: no class or type written onto it
+    expect(findNode(picked.deck, ref.id)!.attrs).toEqual({})
+    expect(refTo(picked.deck, 'dist1').to).toBe(picked.node.id)
+  })
+
+  it('creates the function a variable names without a choice (one Functions type)', async () => {
+    const deck = parseXML(`<Simulation><Samplers><Grid name="g">
+      <variable name="y"><function>yOfX</function></variable></Grid></Samplers></Simulation>`)
+    const out = await createAllReferenced(deck)
+    expect(out.skipped).toEqual([])
+    expect(out.created.map(c => `${c.entity.block}/${c.entity.type}/${c.entity.name}`)).toEqual(['Functions/External/yOfX'])
   })
 
   it('a file reference keeps its empty type', async () => {

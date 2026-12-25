@@ -13,7 +13,7 @@ vi.mock('./api', () => ({
 }))
 
 import {
-  companionOptions, isExtra, kindLabel, LIFT_MIN, phrase, prefillAnswers, shareText, splitSuggestions, spotNear, suggestionKey,
+  companionOptions, isExtra, kindLabel, LIFT_MIN, phrase, prefillAnswers, rankChoices, shareText, splitSuggestions, spotNear, suggestionKey,
   TEMPLATE_MIN_SCORE, templateOffers, viaPhrase, wiringFor,
 } from './companions'
 import { applyCompanions } from './companionActions'
@@ -200,5 +200,39 @@ describe('type-level suggestions', () => {
     expect(shareText(u, 'MonteCarlo', { block: 'Distributions', type: 'Uniform' })).toBe('in 89% of 418 RAVEN decks with a MonteCarlo (Uniform: 51%)')
     expect(shareText(u, 'MonteCarlo', { block: 'Distributions', type: 'Normal', share: 0.22 })).toBe('in 89% of 418 RAVEN decks with a MonteCarlo (Normal: 22%)')
     expect(shareText(multiRun, 'MonteCarlo', { block: 'Steps', type: 'MultiRun' })).toBe('in 85% of 418 RAVEN decks with a MonteCarlo')
+  })
+})
+
+describe('"Create it as:" order', () => {
+  const samplers = ['AdaptiveSobol', 'CustomSampler', 'Grid', 'LimitSurfaceSearch', 'MonteCarlo', 'Sobol', 'SparseGridCollocation', 'Stratified']
+    .map(type => ({ block: 'Samplers', type }))
+  const sampler = sug({ block: 'Samplers', type: 'MonteCarlo', relation: 'uses', port: 'Sampler', share: 0.4917, of: 720, lift: null,
+    alternatives: [['Grid', 0.2764], ['SparseGridCollocation', 0.05], ['Stratified', 0.0347], ['CustomSampler', 0.0319], ['LimitSurfaceSearch', 0.0306], ['Sobol', 0.0208]]
+      .map(([type, share]) => ({ block: 'Samplers', type: type as string, subType: null, share: share as number, decks: 1 })) })
+
+  it('puts the types RAVEN\'s decks use most in that role first, with their share, the rest alphabetically after', () => {
+    const r = rankChoices(samplers, 'Sampler', [multiRun, sampler])
+    expect(r.top.map(c => `${c.type} ${Math.round(c.share * 100)}%`)).toEqual(
+      ['MonteCarlo 49%', 'Grid 28%', 'SparseGridCollocation 5%', 'Stratified 3%', 'CustomSampler 3%', 'LimitSurfaceSearch 3%'])
+    expect(r.rest.map(c => c.type)).toEqual(['AdaptiveSobol', 'Sobol'])
+    expect(r.of).toBe(720)
+  })
+
+  it('reads only the suggestion for the reference\'s own role', () => {
+    const dists = [{ block: 'Distributions', type: 'Beta' }, { block: 'Distributions', type: 'Normal' }, { block: 'Distributions', type: 'Uniform' }]
+    const r = rankChoices(dists, 'distribution', [pointSet, uniform], 4)
+    expect(r.top.map(c => c.type)).toEqual(['Uniform', 'Normal'])
+    expect(r.rest.map(c => c.type)).toEqual(['Beta'])
+    expect(rankChoices(dists, 'Sampler', [uniform]).top).toEqual([])
+  })
+
+  it('falls back to alphabetical when there is no data', () => {
+    const shuffled = [samplers[4], samplers[0], samplers[2]]
+    for (const data of [null, []]) {
+      const r = rankChoices(shuffled, 'Sampler', data)
+      expect(r.top).toEqual([])
+      expect(r.rest.map(c => c.type)).toEqual(['AdaptiveSobol', 'Grid', 'MonteCarlo'])
+      expect(r.of).toBeNull()
+    }
   })
 })

@@ -39,6 +39,7 @@ export interface Ref {
   targetBlock?: string
   path: string        // where it sits in the from-entity, for labels: "variable[v0] / distribution"
   implicit?: boolean  // read from plot settings ("samples|Output|r"); shown, but edited in the plot itself
+  plain?: boolean     // a plain-name reference (<distribution>dist1</distribution>): no class or type to write
 }
 
 // Plot settings name their data inline: <x>samples|Input|v0</x>
@@ -52,6 +53,15 @@ export const NAME_REFS: Record<string, string[]> = {
   function: ['Functions'],
   Target: ['Functions'],
   target: ['Functions'],
+}
+
+// Plain names that can only mean an entity, so a name the deck lacks is a dangling reference: the
+// <distribution> and <function> of a Sampler's or Optimizer's <variable> (RAVEN reads both as the name of
+// a Distributions / Functions entity). Elsewhere a plain name may be a file (<source>) or a variable
+// (a ROM's <Target>), so it is only an edge when it resolves. Checked on RAVEN's 819 test decks.
+export function strictNameRef(fromBlock: string, tag: string, parentTag: string): boolean {
+  return (fromBlock === 'Samplers' || fromBlock === 'Optimizers') && parentTag === 'variable'
+    && (tag === 'distribution' || tag === 'function')
 }
 
 export function entitiesOf(deck: DeckNode): Entity[] {
@@ -73,6 +83,13 @@ export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
     return hits.find(h => (!block || h.block === block) && (!type || h.type === type))
       ?? hits.find(h => !block || h.block === block) ?? null
   }
+  // a block an <ExternalXML> may fill (<ExternalXML node="Distributions" .../>, or one inside the block):
+  // its names are not in this file, so a plain name missing here may be in that one
+  const external = new Set<string>()
+  for (const c of deck.children) {
+    if (c.tag === 'ExternalXML' && c.attrs.node) external.add(c.attrs.node.trim())
+    else if (c.children.some(k => k.tag === 'ExternalXML')) external.add(c.tag)
+  }
   const refs: Ref[] = []
   for (const from of entities) {
     const node = findById(deck, from.id)
@@ -90,8 +107,11 @@ export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
         } else if (NAME_REFS[c.tag] && text && !c.children.length) {
           const blocks = NAME_REFS[c.tag]
           const to = blocks.map(b => resolve(text, b)).find(Boolean) ?? null
-          // plain names are only edges when they resolve: <source> can also be a literal file name
-          if (to) refs.push({ id: c.id, from: from.id, to: to.id, role: c.tag, targetName: text, targetBlock: to.block, path: [...trail, c.tag].join(' / ') })
+          // plain names are only edges when they resolve (<source> can also be a literal file name),
+          // except where the tag can only name an entity: then a missing name is a dangling reference
+          if (to || (strictNameRef(from.block, c.tag, n.tag) && !blocks.some(b => external.has(b)))) {
+            refs.push({ id: c.id, from: from.id, to: to?.id ?? null, role: c.tag, targetName: text, targetBlock: to?.block ?? blocks[0], path: [...trail, c.tag].join(' / '), plain: true })
+          }
         }
         if (c.children.length) walk(c, [...trail, label])
       }

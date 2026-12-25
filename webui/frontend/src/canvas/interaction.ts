@@ -25,6 +25,7 @@ interface InteractionState {
   landing: { x: number; y: number } | null                 // flow position the dragged item would land at
   running: { step: string | null; runId: string | null }
   focus: string | null         // entity to center the canvas on
+  reveal: { anchor: string | null; ids: string[] } | null   // nodes just added beside an anchor: pan them into view
   setConnecting: (c: Connecting | null) => void
   setSnap: (s: Snap | null) => void
   setDragging: (d: PaletteItem | null) => void
@@ -33,6 +34,7 @@ interface InteractionState {
   setOverCanvas: (v: boolean, landing?: { x: number; y: number } | null) => void
   setRunning: (r: { step: string | null; runId: string | null }) => void
   setFocus: (id: string | null) => void
+  setReveal: (r: { anchor: string | null; ids: string[] } | null) => void
 }
 
 export const useInteraction = create<InteractionState>(set => ({
@@ -45,6 +47,7 @@ export const useInteraction = create<InteractionState>(set => ({
   landing: null,
   running: { step: null, runId: null },
   focus: null,
+  reveal: null,
   setConnecting: connecting => set({ connecting, snap: null }),
   setSnap: snap => set({ snap }),
   setDragging: dragging => set({ dragging, dropNode: null, overCanvas: false, landing: null }),
@@ -53,6 +56,7 @@ export const useInteraction = create<InteractionState>(set => ({
   setOverCanvas: (overCanvas, landing = null) => set({ overCanvas, landing }),
   setRunning: running => set({ running }),
   setFocus: focus => set({ focus }),
+  setReveal: reveal => set({ reveal }),
 }))
 
 // The canvas registers how to turn screen coordinates into flow coordinates, and how to drop.

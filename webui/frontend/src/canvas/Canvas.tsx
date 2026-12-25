@@ -16,7 +16,7 @@ import { useDeck } from '../lib/store'
 import { useGraph } from '../lib/useGraph'
 import { useSpecs, specKey } from '../lib/specs'
 import { addRef, portsWithRefs, removeEntity, removeRef, resolveWiring, sequenceOf, type Entity, type PortSpec } from '../lib/graph'
-import { autoLayout, feedbackRefs, flowEdge, NODE_W, resolveOverlaps } from '../lib/layout'
+import { autoLayout, feedbackRefs, flowEdge, NODE_H, NODE_W, resolveOverlaps, revealViewport } from '../lib/layout'
 import { look, SETTINGS_BLOCKS } from '../lib/blocks'
 import { newEntity, newSection } from '../lib/create'
 import XmlPreview from './XmlPreview'
@@ -350,6 +350,29 @@ export default function Canvas() {
     if (p) flow.setCenter(p.x + NODE_W / 2, p.y + 60, { zoom: Math.max(flow.getZoom(), 0.9), duration: 500 })
     ix.getState().setFocus(null)
   }, [focus, positions, flow, ix])
+
+  // nodes added beside an anchor (companions, Create it) that land off screen: pan just enough to show
+  // them with the anchor, zooming out only if they cannot fit (layout.revealViewport)
+  const reveal = useInteraction(s => s.reveal)
+  useEffect(() => {
+    if (!reveal) return
+    ix.getState().setReveal(null)
+    // wait for the new nodes to render and be measured
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const r = wrapper.current?.getBoundingClientRect()
+      if (!r) return
+      const at = useDeck.getState().layout
+      const rect = (id: string) => {
+        const p = at[id]
+        const m = flow.getInternalNode(id)?.measured
+        return p ? { x: p.x, y: p.y, w: m?.width ?? NODE_W, h: m?.height ?? NODE_H } : null
+      }
+      const added = reveal.ids.map(rect).filter((x): x is NonNullable<typeof x> => !!x)
+      const next = revealViewport(flow.getViewport(), r, reveal.anchor ? rect(reveal.anchor) : null, added)
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      if (next) flow.setViewport(next, { duration: still ? 0 : 350 })
+    }))
+  }, [reveal, flow, ix])
 
   // a deck that was just opened is fitted to the view once; building never moves the camera
   const loads = useDeck(s => s.loads)

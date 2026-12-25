@@ -143,3 +143,27 @@ export function spotNear(layout: Record<string, Pos>, anchorId: string, right: b
   for (let k = 1; taken(y) && k < 40; k++) y = p.y + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 100
   return { x, y }
 }
+
+// "Create it as:" choices, most used first. The share of each type is how often RAVEN's decks with the
+// referencing entity's kind fill this role with it (the `uses` suggestion for the role: its head type and
+// alternatives). The most common `max` with a share lead; the rest follow alphabetically behind "more".
+// Without data (none loaded, or the role never seen) every choice is in `rest`, alphabetically.
+type Choice = { block: string; type: string }
+export function rankChoices<T extends Choice>(choices: T[], role: string, suggestions: CompanionSuggestion[] | null, max = 6):
+  { top: (T & { share: number })[]; rest: T[]; of: number | null } {
+  const share = new Map<string, number>()
+  const key = (k: Choice) => `${k.block}/${k.type}`
+  let of: number | null = null
+  for (const s of suggestions ?? []) {
+    if (s.relation !== 'uses' || s.port !== role) continue
+    of = s.of
+    for (const k of [s, ...s.alternatives]) share.set(key(k), Math.max(share.get(key(k)) ?? 0, k.share))
+  }
+  const alpha = (a: T, b: T) => a.block.localeCompare(b.block) || a.type.localeCompare(b.type)
+  const top = choices.filter(c => (share.get(key(c)) ?? 0) > 0)
+    .map(c => ({ ...c, share: share.get(key(c))! }))
+    .sort((a, b) => b.share - a.share || alpha(a, b))
+    .slice(0, max)
+  const picked = new Set(top.map(key))
+  return { top, rest: choices.filter(c => !picked.has(key(c))).sort(alpha), of: top.length ? of : null }
+}

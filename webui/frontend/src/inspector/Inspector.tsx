@@ -2,7 +2,7 @@
 //   Full        every attribute and sub-node the spec allows (default)
 //   Essentials  required fields and fields already set; the rest one click away
 //   Guided      Essentials plus the spec's explanation under every field
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronRight, Info, Link2, Plus, Trash2, Unlink, X } from 'lucide-react'
 import { useDeck, type Detail } from '../lib/store'
@@ -17,6 +17,9 @@ import { Markdown } from '../lib/markdown'
 import { useInteraction } from '../canvas/interaction'
 import type { AttributeSpec, DeckNode, NodeSpec } from '../lib/types'
 import Companions from './Companions'
+import type { CompanionSuggestion } from '../lib/api'
+import { percent, rankChoices } from '../lib/companions'
+import { fetchRoleShares } from '../lib/companionActions'
 import FinishWorkflow from './FinishWorkflow'
 
 export default function Inspector() {
@@ -133,7 +136,7 @@ function Connections({ entity, spec }: { entity: Entity; spec?: NodeSpec }) {
           </div>
         )}
       </div>
-      {mine.some(r => !r.to) && <p className="mt-1 text-2xs text-bad">Dashed wires point at names that are not in this deck.</p>}
+      {mine.some(r => !r.to) && <p className="mt-1 text-2xs text-bad">Names in red are not in this deck: see the issues above to create them.</p>}
     </section>
   )
 }
@@ -582,6 +585,8 @@ async function createMissing(refIds: string[], pick?: Target): Promise<{ created
       if (pos) { layout = { ...layout, [c.entity.id]: pos }; s.moveNode(c.entity.id, pos) }
     }
     s.commit(out.deck)
+    // keep what was created in view, beside the entity that names it
+    if (out.created.length) useInteraction.getState().setReveal({ anchor: out.created[0].ref.from, ids: out.created.map(c => c.entity.id) })
     return { created: out.created.length, skipped: out.skipped }
   }
   return { created: 0, skipped: [] }
@@ -618,6 +623,30 @@ function FixMissing({ refId }: { refId: string }) {
     }
   }
   const manyBlocks = !!choices && new Set(choices.map(c => c.block)).size > 1
+  // most used first: how often RAVEN's decks with the referencing entity's kind fill this role with each type
+  const graph = useGraph()
+  const ref = graph.refs.find(r => r.id === refId)
+  const from = ref ? graph.byId.get(ref.from) : undefined
+  const [shares, setShares] = useState<{ key: string; list: CompanionSuggestion[] | null } | null>(null)
+  const [more, setMore] = useState(false)
+  const anchorKey = from ? `${from.block}/${from.type}/${from.subType ?? ''}` : ''
+  useEffect(() => {
+    if (!choices?.length || !from || shares?.key === anchorKey) return
+    let live = true
+    fetchRoleShares(from).then(list => { if (live) setShares({ key: anchorKey, list }) })
+    return () => { live = false }
+  }, [choices, anchorKey])  // eslint-disable-line react-hooks/exhaustive-deps
+  const ranked = useMemo(() => rankChoices(choices ?? [], ref?.role ?? '', shares?.key === anchorKey ? shares.list : null),
+    [choices, ref?.role, shares, anchorKey])
+  const chip = (c: Target & { share?: number }) => (
+    <button key={`${c.block}/${c.type}`} disabled={busy} onClick={() => run(c)}
+      title={c.share !== undefined && ranked.of ? `in ${percent(c.share)} of ${ranked.of} RAVEN decks with ${from?.type ?? 'it'}` : undefined}
+      className="rounded-[4px] border border-line bg-panel px-1.5 py-px font-code text-2xs text-ink hover:bg-sunk cursor-pointer disabled:opacity-50">
+      {manyBlocks ? `${c.block} / ${c.type}` : c.type}
+      {c.share !== undefined && <>{' '}<span className="ml-0.5 font-sans text-ink-3">{percent(c.share)}</span></>}
+    </button>
+  )
+  const shown = ranked.top.length ? ranked.top : ranked.rest
   return (
     <span className="block mt-0.5">
       {!choices?.length && (
@@ -626,15 +655,14 @@ function FixMissing({ refId }: { refId: string }) {
         </button>
       )}
       {!!choices?.length && (
-        <span className="flex flex-wrap items-center gap-1">
+        <span className="flex flex-wrap items-center gap-1" aria-label="Create it as">
           <span className="text-2xs text-ink-2">Create it as:</span>
-          {choices.map(c => (
-            <button key={`${c.block}/${c.type}`} disabled={busy} onClick={() => run(c)}
-              className="rounded-[4px] border border-line bg-panel px-1.5 py-px font-code text-2xs text-ink hover:bg-sunk cursor-pointer disabled:opacity-50">
-              {manyBlocks ? `${c.block} / ${c.type}` : c.type}
-            </button>
+          {shown.map(chip)}
+          {ranked.top.length > 0 && ranked.rest.length > 0 && (more ? ranked.rest.map(chip) : (
+            <button className="text-2xs font-medium text-ink-2 hover:text-ink hover:underline cursor-pointer" onClick={() => setMore(true)}
+              aria-label={`${ranked.rest.length} more types`}>more ({ranked.rest.length})...</button>
           ))}
-          <button className="icon-btn w-4 h-4" onClick={() => setChoices(null)} aria-label="Cancel"><X size={11} /></button>
+          <button className="icon-btn w-4 h-4" onClick={() => { setChoices(null); setMore(false) }} aria-label="Cancel"><X size={11} /></button>
         </span>
       )}
       {error && <span className="block text-2xs text-bad">{error}</span>}

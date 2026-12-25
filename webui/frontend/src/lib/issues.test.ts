@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { makeNode } from './deck'
-import { missingFields } from './issues'
+import { JSDOM } from 'jsdom'
+import { makeNode, parseXML } from './deck'
+import { entitiesOf, findById, refsOf } from './graph'
+import { entityIssues, missingFields } from './issues'
 import type { NodeSpec } from './types'
+
+globalThis.DOMParser = new JSDOM().window.DOMParser
 
 const attr = (name: string) => ({ name, required: true }) as unknown as NodeSpec['attributes'][number]
 const ref = { name: 'Output', attributes: [attr('class'), attr('type')], children: [], contentType: { type: 'string' } } as unknown as NodeSpec
@@ -13,5 +17,58 @@ describe('required fields', () => {
     expect(missingFields(files, step)).toEqual([])
     const data = makeNode('IOStep', {}, '', [makeNode('Output', { class: 'DataObjects', type: '' }, 'samples')])
     expect(missingFields(data, step).map(m => m.field)).toEqual(['Output / type'])
+  })
+})
+
+describe('plain-name references that can only mean an entity', () => {
+  const deckOf = (body: string) => parseXML(`<Simulation>${body}</Simulation>`)
+  const issuesOf = (deck: ReturnType<typeof parseXML>) => {
+    const ents = entitiesOf(deck)
+    const refs = refsOf(deck, ents)
+    return ents.flatMap(e => entityIssues(e, findById(deck, e.id)!, undefined, refs, ents))
+  }
+  const sampler = (dist: string, fn = '') => `<Samplers><MonteCarlo name="mc">
+    <variable name="x"><distribution>${dist}</distribution></variable>${fn}</MonteCarlo></Samplers>`
+
+  it('flags a Sampler variable whose distribution is not in the deck', () => {
+    const issues = issuesOf(deckOf(sampler('dist1')))
+    expect(issues.filter(i => i.kind === 'dangling')).toEqual([
+      expect.objectContaining({ field: 'distribution', message: 'variable[x] / distribution points at "dist1", which is not in this deck' })])
+  })
+
+  it('flags a variable defined by a function that is not in the deck, also in a nested sampler', () => {
+    const deck = deckOf(`<Samplers><EnsembleForward name="ens"><MonteCarlo name="inner">
+      <variable name="y"><function>yOfX</function></variable></MonteCarlo></EnsembleForward></Samplers>`)
+    expect(issuesOf(deck).filter(i => i.kind === 'dangling').map(i => i.field)).toEqual(['function'])
+  })
+
+  it('does not flag it when the name resolves, and asks no type for a plain name', () => {
+    const deck = deckOf(`<Distributions><Uniform name="dist1"/></Distributions>${sampler('dist1')}`)
+    const issues = issuesOf(deck)
+    expect(issues.filter(i => i.kind === 'dangling' || i.kind === 'untyped')).toEqual([])
+    expect(refsOf(deck).filter(r => r.role === 'distribution').map(r => [r.plain, !!r.to])).toEqual([[true, true]])
+  })
+
+  it('does not flag a name an ExternalXML may supply (the Studio opens decks unexpanded)', () => {
+    const top = deckOf(`<ExternalXML node="Distributions" xmlToLoad="dists.xml"/>${sampler('dist1')}`)
+    const inside = deckOf(`<Distributions><ExternalXML node="Normal" xmlToLoad="n.xml"/></Distributions>${sampler('dist1')}`)
+    for (const deck of [top, inside]) expect(issuesOf(deck).filter(i => i.kind === 'dangling')).toEqual([])
+    // other blocks loaded from a file do not hide it
+    const other = deckOf(`<ExternalXML node="Models" xmlToLoad="m.xml"/>${sampler('dist1')}`)
+    expect(issuesOf(other).filter(i => i.kind === 'dangling')).toHaveLength(1)
+  })
+
+  it('asks no type for names read from plot settings', () => {
+    const deck = deckOf(`<DataObjects><PointSet name="samples"><Input>x</Input><Output>y</Output></PointSet></DataObjects>
+      <OutStreams><Plot name="p"><plotSettings><plot><type>scatter</type><x>samples|Input|x</x></plot></plotSettings></Plot></OutStreams>`)
+    expect(issuesOf(deck).filter(i => i.kind === 'untyped')).toEqual([])
+  })
+
+  it('ignores names that may be a file or a variable: <source>, a ROM <Target>, a distribution outside a variable', () => {
+    const deck = deckOf(`<Models><ROM name="rom" subType="MSR"><Target>y</Target></ROM>
+      <PostProcessor name="pp" subType="LimitSurface"><distribution>notHere</distribution></PostProcessor></Models>
+      <OutStreams><Print name="p"><type>csv</type><source>samples.csv</source></Print></OutStreams>`)
+    expect(issuesOf(deck).filter(i => i.kind === 'dangling')).toEqual([])
+    expect(refsOf(deck)).toEqual([])
   })
 })

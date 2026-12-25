@@ -119,3 +119,35 @@ export function autoLayout(entities: Entity[], refs: Ref[], heights: Record<stri
   })
   return out
 }
+
+// ---- keep new nodes in view ------------------------------------------------------------------------
+// After an add places nodes beside an anchor (companions, Create it), some may land off screen. Given the
+// viewport (flow -> screen: s = p * zoom + offset), the canvas size and the flow rects of the anchor and the
+// new nodes, return the viewport that shows them all, or null when every new node is already in view.
+// It pans by the least amount that brings the whole group in; it zooms out only when the group cannot
+// fit at the current zoom (then it centers the group), never below minZoom.
+export interface Viewport { x: number; y: number; zoom: number }
+export interface Rect { x: number; y: number; w: number; h: number }
+export function revealViewport(vp: Viewport, size: { width: number; height: number }, anchor: Rect | null, added: Rect[],
+  margin = 48, minZoom = 0.3): Viewport | null {
+  if (!added.length) return null
+  const inView = (r: Rect, z: Viewport) => {
+    const x = r.x * z.zoom + z.x, y = r.y * z.zoom + z.y
+    return x >= 0 && y >= 0 && x + r.w * z.zoom <= size.width && y + r.h * z.zoom <= size.height
+  }
+  if (added.every(r => inView(r, vp))) return null
+  const all = anchor ? [anchor, ...added] : added
+  const x0 = Math.min(...all.map(r => r.x)), y0 = Math.min(...all.map(r => r.y))
+  const x1 = Math.max(...all.map(r => r.x + r.w)), y1 = Math.max(...all.map(r => r.y + r.h))
+  const roomW = size.width - 2 * margin, roomH = size.height - 2 * margin
+  const fit = Math.min(roomW / (x1 - x0), roomH / (y1 - y0))
+  if (fit < vp.zoom) {
+    const zoom = Math.max(minZoom, fit)
+    return { zoom, x: size.width / 2 - ((x0 + x1) / 2) * zoom, y: size.height / 2 - ((y0 + y1) / 2) * zoom }
+  }
+  // least pan per axis that brings [lo, hi] (screen) inside [margin, extent - margin]
+  const shift = (lo: number, hi: number, extent: number) => (lo < margin ? margin - lo : hi > extent - margin ? extent - margin - hi : 0)
+  const dx = shift(x0 * vp.zoom + vp.x, x1 * vp.zoom + vp.x, size.width)
+  const dy = shift(y0 * vp.zoom + vp.y, y1 * vp.zoom + vp.y, size.height)
+  return dx || dy ? { x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom } : null
+}
