@@ -81,7 +81,10 @@ export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
       for (const c of n.children) {
         const label = c.attrs.name ? `${c.tag}[${c.attrs.name}]` : c.tag
         const text = c.text.trim()
-        if (c.attrs.class && c.attrs.type !== undefined && text && !c.children.length) {
+        // a reference names its block in class and its type in type; one whose type was deleted is still
+        // a reference when class is a block (RAVEN's decks use class without type only outside entities)
+        const isRef = !!c.attrs.class && (c.attrs.type !== undefined || (ENTITY_BLOCKS as readonly string[]).includes(c.attrs.class))
+        if (isRef && text && !c.children.length) {
           const to = resolve(text, c.attrs.class, c.attrs.type)
           refs.push({ id: c.id, from: from.id, to: to?.id ?? null, role: c.tag, targetName: text, targetBlock: c.attrs.class, path: [...trail, c.tag].join(' / ') })
         } else if (NAME_REFS[c.tag] && text && !c.children.length) {

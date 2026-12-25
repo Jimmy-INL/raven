@@ -89,6 +89,19 @@ describe('create what a reference names', () => {
     expect(refTo(picked.deck, 'model').to).toBe(picked.node.id)
   })
 
+  it('still offers to create when the type attribute was deleted, and writes the picked type back', async () => {
+    const deck = parseXML(deckXML(multiRun('<Sampler class="Samplers">mc</Sampler>')))
+    const ref = refTo(deck, 'mc')
+    expect(ref.to).toBeNull()
+    const out = await createReferenced(deck, ref)
+    expect('choices' in out).toBe(true)
+    const picked = await createReferenced(deck, ref, { block: 'Samplers', type: 'MonteCarlo' })
+    if ('choices' in picked) throw new Error('expected a created entity')
+    const refNode = picked.deck.children.find(c => c.tag === 'Steps')!.children[0].children[0]
+    expect(refNode.attrs).toEqual({ class: 'Samplers', type: 'MonteCarlo' })
+    expect(refTo(picked.deck, 'mc').to).toBe(picked.node.id)
+  })
+
   it('treats an unknown type as undetermined, and needs no choice for a one-type block or a file', () => {
     const at = (xml: string) => parseXML(xml)
     expect(targetOf(at('<Sampler class="Samplers" type="MonteCrlo">mc</Sampler>'), undefined, blocks))
