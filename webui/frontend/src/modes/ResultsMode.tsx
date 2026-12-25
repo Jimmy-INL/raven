@@ -1,7 +1,7 @@
 // Results: what a run produced, for any run folder. A run bar says which folder is shown, how it got
 // there and which deck wrote it (and warns when that is not the deck being edited); a picker opens this
 // deck's last run, a recent run, or any folder. Two tabs over the same folder:
-//   Plots       the output dashboard (DashboardFrame), unchanged
+//   Plots       the output dashboard (DashboardFrame), without its own run bar: this one is the run control
 //   Data files  every file in the folder (CSV, text, PDF ...) with a quick plot of printed CSVs
 // Looking at results never changes the deck.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,7 +12,7 @@ import {
 import { api, folderOutputs, runOutputs, type FolderOutputs, type ResultDirs, type ResultRun, type RunSummary } from '../lib/api'
 import { useDeck } from '../lib/store'
 import { baseName, deckWorkingDir, describeShown, filterRuns, recall, samePath, useResults, type ResultsShown, type ResultsTab } from '../lib/results'
-import DashboardFrame from './DashboardFrame'
+import DashboardFrame, { type DashboardShown } from './DashboardFrame'
 import Outputs from './Outputs'
 
 const when = (t: number) => {
@@ -43,6 +43,7 @@ export default function ResultsMode({ runs }: { runs: RunSummary[] }) {
   const [missing, setMissing] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [browsing, setBrowsing] = useState(false)
+  const [counted, setCounted] = useState<DashboardShown | null>(null)   // what the dashboard found in its folder
 
   // another deck was opened since: show what was last viewed with it (or nothing)
   useEffect(() => { if (forDeck !== deckName) open(recall(deckName), deckName) }, [forDeck, deckName, open])
@@ -62,8 +63,11 @@ export default function ResultsMode({ runs }: { runs: RunSummary[] }) {
   const goDeck = async () => go(await thisDecksRun(runs))
   const canDeck = runs.some(r => r.name === deckName) || !!openDeck.workingDir
 
-  // the dashboard's own run bar moved to another folder: follow it without reloading the iframe
-  const onShown = useCallback((run: string) => {
+  // the dashboard says what it shows; when it moved to another folder by itself, follow it without
+  // reloading the iframe
+  const onShown = useCallback((d: DashboardShown) => {
+    setCounted(d)
+    const run = d.run
     const s = useResults.getState().shown
     if (!s || samePath(run, s.folder) || samePath(run, info?.folder)) return
     useResults.getState().open({ folder: run, source: 'dashboard' }, useDeck.getState().deckName, { keepFrame: true })
@@ -75,6 +79,8 @@ export default function ResultsMode({ runs }: { runs: RunSummary[] }) {
     [shown?.folder, run?.id, run?.status])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const finished = shown?.finished ?? null
+  const plots = counted && shown && (samePath(counted.run, shown.folder) || samePath(counted.run, info?.folder)) && counted.plots !== null ? counted : null
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
   const stamp = finished ? { what: 'finished', ...when(finished) } : info?.modified ? { what: 'files from', ...when(info.modified) } : null
   return (
     <div className="flex flex-col h-full min-h-0" data-view="results">
@@ -86,6 +92,7 @@ export default function ResultsMode({ runs }: { runs: RunSummary[] }) {
               <span className="font-code text-[13px] font-medium text-ink truncate" title={shown.folder}>{baseName(shown.folder)}</span>
               <span className="chip bg-sunk text-ink-2" data-testid="results-how">{label.how}</span>
               {label.writer && <span className="text-xs text-ink-2 whitespace-nowrap">written by <span className="font-code text-ink">{label.writer}</span></span>}
+              {plots && <span className="chip bg-sunk text-ink-2 whitespace-nowrap" data-testid="results-plots">{plural(plots.plots!, 'plot')}{plots.kinds !== null && ` · ${plural(plots.kinds, 'kind')}`}</span>}
               {stamp && <span className="flex items-center gap-1 text-xs text-ink-2 whitespace-nowrap" title={stamp.at}><Clock size={12} aria-hidden />{stamp.what} {stamp.ago}</span>}
             </div>
             <span className="text-2xs text-ink-3 font-code truncate" title={shown.folder}>{info?.folder ?? shown.folder}</span>

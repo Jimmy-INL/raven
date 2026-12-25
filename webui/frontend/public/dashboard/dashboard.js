@@ -19,6 +19,9 @@
   let RUN = null                                  // the open folder (absolute path)
   // where the API lives: standalone preview (/api/...) or inside RAVEN Studio (/api/results/...)
   const API = new URLSearchParams(location.search).get('api') || '/api'
+  // embedded=1: inside RAVEN Studio's Results view, whose run bar is the only run control (this page's
+  // top bar is hidden by CSS) and whose theme this page follows (?theme=, then 'studio:theme' messages)
+  const EMBEDDED = new URLSearchParams(location.search).get('embedded') === '1'
   const url = p => p ? `${API}/file?root=${encodeURIComponent(RUN)}&path=${encodeURIComponent(p)}` : ''
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   const $ = id => document.getElementById(id)
@@ -408,7 +411,14 @@
     if (e.key === 'Escape' && !$('viewer').open) select(null)
   })
   const setTheme = th => { document.documentElement.dataset.theme = th; try { localStorage.setItem('dashboard.theme', th) } catch {} }
-  setTheme((() => { try { return localStorage.getItem('dashboard.theme') } catch { return null } })() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+  if (EMBEDDED) {
+    // Studio's theme, not this page's stored choice (which stays for the page opened on its own)
+    const follow = th => { if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th }
+    follow(new URLSearchParams(location.search).get('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+    window.addEventListener('message', e => { if (e.source === window.parent && e.data?.type === 'studio:theme') follow(e.data.theme) })
+  } else {
+    setTheme((() => { try { return localStorage.getItem('dashboard.theme') } catch { return null } })() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+  }
   $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
 
   // ---- runs: open a folder, recent runs, folder browser -------------------------------------------
@@ -436,9 +446,9 @@
     $('pill-count').hidden = false
     $('pill-count').textContent = `${FIG.length} plot${FIG.length === 1 ? '' : 's'} · ${CATS.length} kind${CATS.length === 1 ? '' : 's'}`
     try { localStorage.setItem('dashboard.lastRun', RUN) } catch {}
-    window.history.replaceState(null, '', `?run=${encodeURIComponent(RUN)}${API !== '/api' ? `&api=${encodeURIComponent(API)}` : ''}`)
+    window.history.replaceState(null, '', `?run=${encodeURIComponent(RUN)}${API !== '/api' ? `&api=${encodeURIComponent(API)}` : ''}${EMBEDDED ? `&embedded=1&theme=${document.documentElement.dataset.theme}` : ''}`)
     render()
-    try { window.parent?.postMessage({ type: 'dashboard:run', run: RUN, plots: FIG.length }, '*') } catch {}
+    try { window.parent?.postMessage({ type: 'dashboard:run', run: RUN, plots: FIG.length, kinds: CATS.length }, '*') } catch {}
     if (!quiet) toast(`${name}: ${FIG.length} plots, ${CATS.map(c => c.name).join(', ') || 'none'}`, false)
   }
   function renderWelcome() {
