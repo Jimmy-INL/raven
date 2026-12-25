@@ -82,10 +82,39 @@ def testListingNamesTheStudioRun(folder):
   assert body['deck'] == 'mine.xml' and body['runId'] == 'resultsrun'
 
 
-def testUnknownFolderIs404(tmp_path):
-  assert client.get('/api/results/files', params={'run': str(tmp_path / 'nope')}).status_code == 404
-  assert client.get('/api/results/files', params={'run': str(tmp_path / 'nope'), 'x': 1}).status_code == 404
-  assert client.get('/api/results/csv', params={'run': str(tmp_path / 'nope'), 'path': 'out.csv'}).status_code == 404
+def testFolderNotWrittenYetIsAnAnswer(tmp_path):
+  """
+    Regression: a run whose WorkingDir RAVEN has not made yet (it failed first, or wrote nothing) made
+    the Results view log a 404. It is a normal answer now: exists False, no files, the writer if known.
+  """
+  missing = tmp_path / 'results'
+  (tmp_path / 'study.xml').write_text(DECK)
+  r = client.get('/api/results/files', params={'run': str(missing)})
+  assert r.status_code == 200
+  body = r.json()
+  assert body['exists'] is False and body['files'] == [] and body['total'] == 0 and body['modified'] is None
+  assert body['folder'] == str(missing.resolve()) and body['deck'] == 'study.xml'
+  scan = client.get('/api/results/scan', params={'path': str(missing)})
+  assert scan.status_code == 200
+  assert scan.json() == {'folder': str(missing.resolve()), 'exists': False, 'decks': [], 'categories': [], 'figures': []}
+  # nothing can be read from it, so its files stay 404
+  assert client.get('/api/results/csv', params={'run': str(missing), 'path': 'out.csv'}).status_code == 404
+  assert client.get('/api/results/file', params={'root': str(missing), 'path': 'out.csv'}).status_code == 404
+
+
+def testExistingFolderSaysItExists(folder):
+  assert client.get('/api/results/files', params={'run': str(folder)}).json()['exists'] is True
+  assert 'exists' not in client.get('/api/results/scan', params={'path': str(folder)}).json()   # shape unchanged
+
+
+def testBadFolderRequestsAre404(tmp_path):
+  """ An empty or relative folder, a file in place of the folder, or a dangling symlink are still errors. """
+  (tmp_path / 'afile').write_text('x')
+  (tmp_path / 'dangling').symlink_to(tmp_path / 'gone')
+  for bad in ('', 'relative/nope', str(tmp_path / 'afile'), str(tmp_path / 'dangling')):
+    assert client.get('/api/results/files', params={'run': bad}).status_code == 404, bad
+  for bad in ('relative/nope', str(tmp_path / 'afile'), str(tmp_path / 'dangling')):
+    assert client.get('/api/results/scan', params={'path': bad}).status_code == 404, bad
 
 
 def testCsvIsThinned(folder):

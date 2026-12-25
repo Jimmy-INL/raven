@@ -52,8 +52,11 @@ export default function ResultsMode({ runs }: { runs: RunSummary[] }) {
     setInfo(null); setMissing(null)
     if (!shown) return
     let live = true
-    api.resultFiles(shown.folder).then(r => { if (live) setInfo(r) }).catch(e => { if (live) setMissing(!String(e).startsWith('Error: 404') ? String(e)
-      : shown.source === 'run' || shown.source === 'deck' ? 'RAVEN has not written this working directory: the run made no files here.' : 'This folder does not exist (any more).') })
+    const notThere = shown.source === 'run' || shown.source === 'deck'
+      ? 'RAVEN has not written this working directory: the run made no files here.' : 'This folder does not exist (any more).'
+    // a folder not written yet is an answer (exists false), not an error; a 404 is a bad folder name
+    api.resultFiles(shown.folder).then(r => { if (live) { setInfo(r); if (r.exists === false) setMissing(notThere) } })
+      .catch(e => { if (live) setMissing(String(e).startsWith('Error: 404') ? notThere : String(e)) })
     return () => { live = false }
   }, [shown?.folder, reload])   // eslint-disable-line react-hooks/exhaustive-deps
 

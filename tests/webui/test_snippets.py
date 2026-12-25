@@ -203,6 +203,18 @@ def testRoutes(index, monkeypatch):
   assert counts['Samplers|MonteCarlo|*'] == 4 and counts['Steps|MultiRun|*'] == 1
 
 
+def testDecksMeantToFailGiveNoSnippets(tmp_path):
+  """ Regression: a palette block could come from a deck RAVEN's test spec expects to fail. """
+  tests = tmp_path / 'tests'
+  _write(tests / 'good.xml', _deck(_mc('good')))
+  _write(tests / 'broken.xml', _deck(_mc('broken')))
+  _write(tests / 'tests', "[Tests]\n [./good]\n  type = 'RavenFramework'\n  input = 'good.xml'\n [../]\n"
+                          " [./broken]\n  type = 'RavenFramework'\n  input = 'broken.xml'\n  expected_fail = true\n [../]\n[]\n")
+  idx = snippets.buildIndex([('test', tests)])
+  assert idx['stats']['decks'] == 1
+  assert [s['name'] for s in snippets.snippetsFor('Samplers', 'MonteCarlo', index=idx)] == ['good']
+
+
 def testRealDecks():
   """ This checkout: MonteCarlo has 3+ snippets, the first from a user-guide deck, all parse, none from plugins. """
   idx = snippets.buildIndex()
@@ -213,3 +225,4 @@ def testRealDecks():
     assert ET.fromstring(s['xml']).tag == 'MonteCarlo'
   assert not any(s['deck'].startswith('plugins/') or '/plugins/' in s['deck'] for s in idx['snippets'])
   assert all(len(v) <= snippets.LIMIT for v in idx['byKey'].values())
+  assert not any(s['deck'] == 'tests/framework/Samplers/NoVars/stratified.xml' for s in idx['snippets'])   # an expected failure

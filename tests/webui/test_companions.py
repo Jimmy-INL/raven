@@ -278,6 +278,96 @@ def testCacheAndFingerprint(decks, tmp_path, monkeypatch):
   assert rebuilt['fingerprint'] != first['fingerprint'] and rebuilt['stats']['decks'] == 4
 
 
+SPEC = """[Tests]
+ [./ok]
+  type = 'RavenFramework'
+  input = 'ok.xml'   # a comment
+  csv = 'ok/out.csv'
+ [../]
+ [./errors]
+  type = 'RavenErrors'
+  input = 'raises.xml'
+  expect_err = 'a # inside quotes is not a comment'
+ [../]
+ [./inverted]
+  type = 'RavenFramework'
+  input = sub/inverted.xml
+  [./csv]
+   type = OrderedCSV
+   output = 'x.csv'
+   expected_fail = true
+  [../]
+  expected_fail = true
+ [../]
+ [./notInverted]
+  type = 'RavenFramework'
+  input = 'falseFlag.xml'
+  expected_fail = false
+ [../]
+ [./bothWays]
+  type = 'RavenErrors'
+  input = 'both.xml'
+  expect_err = 'boom'
+ [../]
+ [./bothWaysOk]
+  type = 'RavenFramework'
+  input = 'both.xml'
+ [../]
+ [./differExpectsFailure]
+  type = 'RavenFramework'
+  input = 'differOnly.xml'
+  [./csv]
+   type = OrderedCSV
+   expected_fail = true
+  [../]
+ [../]
+[]
+"""
+
+
+def testReadSpec(tmp_path):
+  """ A rook spec is read the way rook reads it: tests are the top blocks, differs are skipped. """
+  spec = _write(tmp_path / 'tests', SPEC)
+  tests = {t['name']: t for t in companions.readSpec(spec)}
+  assert list(tests) == ['ok', 'errors', 'inverted', 'notInverted', 'bothWays', 'bothWaysOk', 'differExpectsFailure']
+  assert tests['ok'] == {'name': 'ok', 'type': 'RavenFramework', 'input': 'ok.xml', 'csv': 'ok/out.csv'}
+  assert tests['errors']['expect_err'] == 'a # inside quotes is not a comment'
+  assert tests['inverted']['input'] == 'sub/inverted.xml' and 'output' not in tests['inverted']
+  fails = {name for name, t in tests.items() if companions.expectsFailure(t)}
+  assert fails == {'errors', 'inverted', 'bothWays'}
+  assert companions.readSpec(tmp_path / 'missing') == []
+
+
+def testDecksMeantToFailAreNotMined(tmp_path):
+  """
+    Regression: decks that RAVEN's own test specs expect to fail (RavenErrors tests, expected_fail)
+    fed the companion graph and the palette blocks. They are dropped; a deck that another test runs
+    normally, and decks no spec names, stay.
+  """
+  folder = tmp_path / 'tests'
+  _write(folder / 'tests', SPEC)
+  for name in ('ok.xml', 'raises.xml', 'sub/inverted.xml', 'falseFlag.xml', 'both.xml', 'differOnly.xml', 'unlisted.xml'):
+    _write(folder / name, UQ)
+  _write(folder / 'sub' / 'tests', "[Tests]\n [./child]\n  type = 'RavenErrors'\n  input = 'child.xml'\n  expect_err = 'x'\n [../]\n[]\n")
+  _write(folder / 'sub' / 'child.xml', UQ)
+  kept, specs, dropped = companions._scan(folder)
+  assert sorted(p.relative_to(folder).as_posix() for p in dropped) == ['raises.xml', 'sub/child.xml', 'sub/inverted.xml']
+  assert sorted(p.relative_to(folder).as_posix() for p in kept) == \
+    ['both.xml', 'differOnly.xml', 'falseFlag.xml', 'ok.xml', 'unlisted.xml']
+  assert len(specs) == 2
+  idx = companions.buildIndex([('test', folder)], templates=[])
+  assert idx['stats']['decks'] == 5 and idx['stats']['expectedFail'] == 3
+  assert not any(d.endswith(('raises.xml', 'inverted.xml', 'child.xml')) for d in idx['decks'])
+  # a spec that newly marks a deck as meant to fail changes the fingerprint
+  stamp = companions.fingerprint([('test', folder)], templateDir=None)
+  spec = folder / 'tests'
+  spec.write_text(SPEC.replace("input = 'ok.xml'", "input = 'ok.xml'\n  expected_fail = true"), encoding='utf-8')
+  later = time.time() + 5
+  os.utime(spec, (later, later))
+  assert companions.fingerprint([('test', folder)], templateDir=None) != stamp
+  assert 'ok.xml' in {p.name for p in companions._scan(folder)[2]}
+
+
 def testRoutes(index, monkeypatch):
   """ The routes return the suggestions and template matches, and refuse a bad entities list. """
   pytest.importorskip('fastapi')
@@ -382,6 +472,8 @@ def testRealDecks(realIndex):
   idx = realIndex
   assert idx['stats']['decks'] > 100
   assert not any(d.startswith('plugins/') for d in idx['decks'])
+  # decks RAVEN's own specs expect to fail are not mined (tests/framework/tests marks this one expected_fail)
+  assert idx['stats']['expectedFail'] > 0 and 'tests/framework/test_simple_fail_csv.xml' not in idx['decks']
   items = companions.suggest('Samplers', 'MonteCarlo', index=idx, limit=8)
   blocks = {(s['block'], s['type']) for s in items}
   assert any(b == 'Distributions' for b, _ in blocks)

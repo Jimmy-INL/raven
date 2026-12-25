@@ -191,7 +191,8 @@ export const api = {
 
 export interface OutputFile { path: string; name: string; kind: 'image' | 'pdf' | 'html' | 'table' | 'text'; size: number; modified: number }
 export interface RunOutputs { folder: string | null; files: OutputFile[]; total?: number; truncated?: boolean }
-export interface FolderOutputs extends RunOutputs { modified: number | null; deck: string | null; deckDir: string | null; runId: string | null }
+/** a run folder's files; exists is false (and files empty) when RAVEN has not written the folder yet */
+export interface FolderOutputs extends RunOutputs { exists: boolean; modified: number | null; deck: string | null; deckDir: string | null; runId: string | null }
 export interface CsvSample { columns: string[]; rows: string[][]; total: number; step: number }
 export interface ResultRun { name: string; path: string; deck: string | null; figures: number; modified: number; studio: string | null }
 export interface ResultDirs { path: string; parent: string | null; figures: number; dirs: { name: string; path: string; figures: number }[] }

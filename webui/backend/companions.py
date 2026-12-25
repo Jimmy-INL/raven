@@ -16,7 +16,9 @@
 
   Sources (all inside this checkout; installed plugins are never mined):
     - test decks: tests/framework/**/*.xml whose root is <Simulation> (gold folders and ErrorChecks
-      decks skipped); the user-guide decks (tests/framework/user_guide) are labelled 'guide';
+      decks skipped, and so are the decks whose rook test expects a failure: a RavenErrors test or
+      expected_fail in the folder's `tests` spec); the user-guide decks (tests/framework/user_guide)
+      are labelled 'guide';
     - workflow templates (ravenframework/InputTemplates/Workflows), built with placeholder answers, one
       build per value of each choice field. They are kept apart: they label suggestions and drive
       templateMatch, but never count toward the shares.
@@ -30,7 +32,7 @@
   Shares are deck-level: the fraction of the decks holding the anchor in which the link appears.
 
   The index is built once and cached as JSON under ~/.cache/raven-studio (or $XDG_CACHE_HOME), and
-  rebuilt when the fingerprint of the mined folders (file count and latest mtime) changes.
+  rebuilt when the fingerprint of the mined folders (deck and spec file count and latest mtime) changes.
 
   @author: Mohammad Abdo (@Jimmy-INL)
 """
@@ -45,7 +47,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = ROOT / 'tests' / 'framework'
 GUIDE = TESTS / 'user_guide'
 TEMPLATES = ROOT / 'ravenframework' / 'InputTemplates' / 'Workflows'
-VERSION = 2   # bump when the index layout or the mining rules change (stale caches are then ignored)
+VERSION = 3   # bump when the index layout or the mining rules change (stale caches are then ignored)
 CHECK_EVERY = 30.0   # seconds between fingerprint checks of the in-memory index
 SKIP_DIRS = {'gold', 'ErrorChecks', '__pycache__'}
 
@@ -263,19 +265,133 @@ def _parseDeck(path):
   return root, 'ok', _expandExternal(root, path.parent)
 
 
+def _specValue(text):
+  """
+    A truthy test-spec value, read the way rook reads it (Tester.run: bool of the raw string), except
+    that an explicit 'false', 'no' or '0' is false.
+    @ In, text, str or bool, the value
+    @ Out, truthy, bool, True when it is set
+  """
+  if isinstance(text, bool):
+    return text
+  return str(text).strip().lower() not in ('', 'false', 'no', '0')
+
+
+def readSpec(path):
+  """
+    The tests of a rook spec file (the `tests` file of a test folder), parsed with rook's getpot
+    rules (rook/trees/TreeStructure.getpot_to_input_node): "[Tests]" holds "[./name] ... [../]" blocks
+    of "key = value" lines; '#' starts a comment outside quotes; quotes around values are dropped.
+    Nested blocks (the differs of a test) are skipped. Never raises.
+    @ In, path, Path, the spec file
+    @ Out, tests, list, [{'name': str, **keys}] for each test
+  """
+  try:
+    lines = Path(path).read_text(encoding='utf-8', errors='replace').splitlines()
+  except OSError:
+    return []
+  tests, depth, current = [], 0, None
+  for raw in lines:
+    line, inString = '', False
+    for char in raw:
+      if char == "'":
+        inString = not inString
+      if char == '#' and not inString:
+        break
+      line += char
+    line = line.strip()
+    if line.startswith('[./') and line.endswith(']'):
+      depth += 1
+      if depth == 1:
+        current = {'name': line[3:-1]}
+        tests.append(current)
+    elif line == '[../]':
+      depth = max(depth - 1, 0)
+      if depth == 0:
+        current = None
+    elif '=' in line and depth == 1 and current is not None:
+      key, value = line.split('=', 1)
+      current.setdefault(key.strip(), value.strip().strip("'"))
+  return tests
+
+
+def expectsFailure(test):
+  """
+    Whether a rook test expects its deck to fail: a RavenErrors test (it passes when RAVEN raises
+    'expect_err'), or any test with 'expected_fail' set (rook inverts its result).
+    @ In, test, dict, a test from readSpec
+    @ Out, fails, bool, True when the deck is meant to fail
+  """
+  return test.get('type') == 'RavenErrors' or 'expect_err' in test or _specValue(test.get('expected_fail', ''))
+
+
+def _specInputs(path):
+  """
+    Decks the tests of one spec file run, split by whether the test expects a failure.
+    @ In, path, Path, the spec file
+    @ Out, failing, set, resolved deck Paths of the tests expecting a failure
+    @ Out, passing, set, resolved deck Paths of the other tests
+  """
+  failing, passing = set(), set()
+  for test in readSpec(path):
+    for name in (test.get('input') or '').split():
+      if name.endswith('.xml'):
+        (failing if expectsFailure(test) else passing).add((path.parent / name).resolve())
+  return failing, passing
+
+
+def _keepDir(name):
+  """
+    @ In, name, str, a folder name
+    @ Out, keep, bool, whether the deck walk enters it (not gold, ErrorChecks, hidden or plugins)
+  """
+  return name not in SKIP_DIRS and not name.startswith('.') and name != 'plugins'
+
+
+def _scan(folder):
+  """
+    XML files and rook spec files under a folder, skipping gold, ErrorChecks, hidden folders and
+    anything under plugins, and the decks that the specs mark as meant to fail. A deck drops out only
+    when every test that runs it expects a failure; decks no spec names stay. Specs in the folders
+    between the checkout root and the folder count too (a spec may name a deck in a subfolder).
+    @ In, folder, Path, root folder
+    @ Out, paths, list, sorted Paths of the decks kept
+    @ Out, specs, list, sorted Paths of the spec files read
+    @ Out, dropped, list, sorted Paths of the decks dropped as meant to fail
+  """
+  folder = Path(folder)
+  if not folder.is_dir():
+    return [], [], []
+  files, specs = [], []
+  real = folder.resolve()
+  for parent in (p for p in real.parents if p == ROOT or ROOT in p.parents):
+    if (parent / 'tests').is_file():
+      specs.append(parent / 'tests')
+  for here, dirs, names in os.walk(folder):
+    dirs[:] = sorted(d for d in dirs if _keepDir(d))
+    files.extend(Path(here) / f for f in names if f.endswith('.xml') and not f.startswith('.'))
+    if 'tests' in names and (Path(here) / 'tests').is_file():
+      specs.append(Path(here) / 'tests')
+  failing, passing = set(), set()
+  for spec in specs:
+    bad, good = _specInputs(spec)
+    failing |= bad
+    passing |= good
+  failing -= passing
+  kept, dropped = [], []
+  for path in sorted(files):
+    (dropped if path.resolve() in failing else kept).append(path)
+  return kept, sorted(specs), dropped
+
+
 def _walkXml(folder):
   """
-    XML files under a folder, skipping gold, ErrorChecks, hidden folders and anything under plugins.
+    XML files under a folder, skipping gold, ErrorChecks, hidden folders, anything under plugins and
+    the decks RAVEN's test specs mark as meant to fail (see _scan).
     @ In, folder, Path, root folder
     @ Out, paths, list, sorted Paths
   """
-  out = []
-  if not folder.is_dir():
-    return out
-  for here, dirs, files in os.walk(folder):
-    dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith('.') and d != 'plugins')
-    out.extend(Path(here) / f for f in files if f.endswith('.xml') and not f.startswith('.'))
-  return sorted(out)
+  return _scan(folder)[0]
 
 
 def defaultSources():
@@ -349,7 +465,8 @@ def fingerprint(sources=None, templateDir=TEMPLATES):
   folders = {Path(f).resolve() for _, f in sources}
   folders = {f for f in folders if not any(o in f.parents for o in folders)}   # nested ones are walked once
   for folder in sorted(folders):
-    for path in _walkXml(folder):
+    kept, specs, _ = _scan(folder)
+    for path in kept + specs:   # a spec that newly marks a deck as meant to fail changes the stamp
       try:
         latest = max(latest, path.stat().st_mtime)
         count += 1
@@ -446,12 +563,16 @@ def buildIndex(sources=None, templates=None):
   start = time.perf_counter()
   sources = defaultSources() if sources is None else sources
   decks, labels = [], []
-  stats = {'files': 0, 'decks': 0, 'notDeck': 0, 'parseErrors': 0, 'externalUnresolved': 0, 'bySource': {}}
+  stats = {'files': 0, 'decks': 0, 'notDeck': 0, 'parseErrors': 0, 'externalUnresolved': 0, 'expectedFail': 0,
+           'bySource': {}}
   types = {}
   uses, usedBy, cooccurs, siblings = _Tally(), _Tally(), _Tally(), _Tally()
-  seen = set()
+  seen, dropped = set(), set()
   for label, folder in sources:
-    for path in _walkXml(Path(folder)):
+    kept, _, failing = _scan(Path(folder))
+    dropped.update(p.resolve() for p in failing)
+    stats['expectedFail'] = len(dropped)   # decks the test specs mark as meant to fail, never mined
+    for path in kept:
       real = path.resolve()
       if real in seen or (ROOT in real.parents and real.relative_to(ROOT).parts[0] == 'plugins'):
         continue   # mined once; installed plugins never feed the index

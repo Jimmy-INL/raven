@@ -432,7 +432,10 @@
     $('deck').innerHTML = `<div class="welcome"><div><b>Reading the run folder</b>Finding its figures and making previews. The first time can take a few seconds.</div></div>`
     let r
     try { r = await (await fetch(`${API}/scan?path=${encodeURIComponent(path)}`)).json() } catch (e) { r = { error: String(e) } }
+    if (r.detail && !r.error) r.error = r.detail   // a FastAPI error answer (a file, not a folder)
     if (r.error) { toast(`Could not open ${path}: ${r.error}`, false); renderWelcome(); return }
+    // a working directory RAVEN has not written yet: nothing to show, quietly
+    if (r.exists === false) { renderWelcome(); $('rp-name').textContent = 'Not written yet'; $('rp-path').textContent = r.folder; return }
     RUN = r.folder
     CATS = r.categories.map(c => ({ key: c.key, name: c.name, hue: `var(--c-${HUES.includes(c.hue) ? c.hue : 'slate'})` }))
     FIG = r.figures.map(adapt); byId = new Map(FIG.map(f => [f.id, f]))

@@ -127,7 +127,7 @@ def buildSchema():
   import ravenframework.Simulation as simulationModule
   simulation = simulationModule.Simulation.getInputSpecification()
   topLevel = {sub.getName(): sub for sub in simulation.subs}
-  schema = {'root': 'Simulation', 'blocks': {}, 'subTypes': {}, 'subGroups': {}, 'errors': []}
+  schema = {'root': 'Simulation', 'blocks': {}, 'subTypes': {}, 'subGroups': {}, 'defaultSubTypes': {}, 'errors': []}
   try:
     from . import palette
   except ImportError:  # run as a script
@@ -172,6 +172,13 @@ def buildSchema():
       except Exception as err:
         schema['errors'].append({'block': block, 'entity': f'{entityType}/{subType}', 'error': f'{type(err).__name__}: {err}'})
     schema['subTypes'][f'{block}.{entityType}'] = subs
+    # the subType RAVEN uses when a deck gives none (an OutStreams Plot without subType is a GeneralPlot)
+    try:
+      default = getattr(_factory(BLOCKS[block]).returnClass(entityType), 'defaultInterface', None)
+    except Exception:
+      default = None
+    if default in subs:
+      schema['defaultSubTypes'][f'{block}.{entityType}'] = default
   # sections RAVEN reads by hand (no InputData children): RunInfo, TestInfo, VariableGroups
   try:
     from . import settings

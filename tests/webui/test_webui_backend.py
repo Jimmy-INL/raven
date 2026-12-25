@@ -60,6 +60,18 @@ def testSubTypeMerge():
   assert 'P' in children and 'Q' in children
 
 
+def testMissingSubTypeUsesRavensDefault():
+  # RAVEN reads a <Plot> without subType as a GeneralPlot (PlotEntity.defaultInterface)
+  plot = client.get('/api/schema/entity/OutStreams/Plot').json()
+  attrs = {a['name']: a for a in plot['attributes']}
+  assert 'overwrite' in attrs
+  assert attrs['subType']['default'] == 'GeneralPlot'
+  assert plot == client.get('/api/schema/entity/OutStreams/Plot', params={'subType': 'GeneralPlot'}).json()
+  # a ROM has no default: without subType it stays the bare ROM spec
+  rom = client.get('/api/schema/entity/Models/ROM').json()
+  assert 'P' not in {c['name'] for c in rom['children']}
+
+
 def testUnknownEntity404():
   assert client.get('/api/schema/entity/Samplers/Nope').status_code == 404
 

@@ -15,8 +15,9 @@
   Real-deck snippets for RAVEN Studio's palette: filled-in entity blocks cut from RAVEN's own decks.
 
   The decks are the ones the companion graph mines (companions.defaultSources: the user-guide decks
-  first, labelled 'guide', then tests/framework; gold and ErrorChecks folders skipped, ExternalXML
-  expanded, nothing under plugins/), read with the same helpers.
+  first, labelled 'guide', then tests/framework; gold and ErrorChecks folders skipped, decks whose rook
+  test expects a failure skipped, ExternalXML expanded, nothing under plugins/), read with the same
+  helpers.
 
   For each entity kind (block, type, subType) the snippets are ranked:
     1. user-guide decks before test decks;
@@ -42,7 +43,7 @@ from pathlib import Path
 from . import companions
 from .examples import _BOILERPLATE
 
-VERSION = 1          # bump when the index layout or the ranking rules change
+VERSION = 2          # bump when the index layout or the ranking rules change
 LIMIT = 8            # snippets kept per kind
 MAX_ELEMENTS = 150   # a block larger than this is not a snippet
 MAX_USES = 20        # entities "Insert with what it uses" may bring along

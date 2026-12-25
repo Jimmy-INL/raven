@@ -174,8 +174,12 @@ def entity(block: str, entity: str, subType: str | None = None):
   node = s['blocks'].get(block, {}).get('entities', {}).get(entity)
   if node is None:
     raise HTTPException(404, f'unknown entity {block}/{entity}')
-  if subType is None:
-    return node
+  default = s.get('defaultSubTypes', {}).get(f'{block}.{entity}')
+  if not subType:
+    if not default:
+      return node
+    # RAVEN reads an entity without subType as its default interface: show that spec, and say so
+    subType = default
   sub = s['subTypes'].get(f'{block}.{entity}', {}).get(subType)
   if sub is None:
     raise HTTPException(404, f'unknown subType {subType} for {block}/{entity}')
@@ -186,6 +190,9 @@ def entity(block: str, entity: str, subType: str | None = None):
   merged['children'] = node['children'] + [c for c in sub['children'] if c['name'] not in childNames]
   merged['description'] = sub['description'] or node['description']
   merged['strict'] = node['strict'] and sub['strict']
+  if default:
+    # the subType field shows RAVEN's default ("default (GeneralPlot)") instead of an empty choice
+    merged['attributes'] = [dict(a, default=a.get('default') or default) if a['name'] == 'subType' else a for a in merged['attributes']]
   return merged
 
 
@@ -589,6 +596,8 @@ def resultScan(path: str):
     @ Out, dict, {'folder', 'decks', 'categories', 'figures'}
   """
   folder = Path(path).expanduser()
+  if _notWrittenYet(folder):   # a working directory RAVEN has not made: nothing to show, not an error
+    return {'folder': str(folder.resolve()), 'exists': False, 'decks': [], 'categories': [], 'figures': []}
   if not folder.is_dir():
     raise HTTPException(404, f'no folder {folder}')
   return runscanModule.scan(folder)
@@ -603,6 +612,17 @@ def resultFile(root: str, path: str):
     @ Out, FileResponse, the file
   """
   return FileResponse(_resultTarget(root, path))
+
+
+def _notWrittenYet(folder):
+  """
+    Whether a run folder is one RAVEN has not written yet: an absolute path with nothing at it (a run
+    that failed or made no files before its WorkingDir was created). A file in its place, a relative
+    path or an empty one stays an error.
+    @ In, folder, Path, the folder as asked (user expanded)
+    @ Out, missing, bool, True when nothing is there yet
+  """
+  return folder.is_absolute() and not folder.exists() and not folder.is_symlink()
 
 
 def _resultFolder(run):
@@ -668,10 +688,18 @@ def resultFiles(run: str):
     Output files of any run folder (plots, printed CSVs, text, PDFs), for the Results view's Data files.
     Read-only; the same folders as the dashboard routes.
     @ In, run, str, the run folder
-    @ Out, dict, {'folder', 'files', 'total', 'truncated', 'modified', 'deck', 'deckDir', 'runId'}
+    @ Out, dict, {'folder', 'exists', 'files', 'total', 'truncated', 'modified', 'deck', 'deckDir', 'runId'};
+      a folder not written yet answers exists False and no files (HTTP 404 only for a bad request)
   """
+  asked = Path(run).expanduser() if run else None
+  if asked is not None and _notWrittenYet(asked):
+    folder = asked.resolve()
+    out = {'folder': str(folder), 'exists': False, 'files': [], 'total': 0, 'truncated': False, 'modified': None}
+    out.update(_writerOf(folder))
+    return out
   folder = _resultFolder(run)
   out = listOutputs(folder)
+  out['exists'] = True
   out['modified'] = max((f['modified'] for f in out['files']), default=None)
   out.update(_writerOf(folder))
   return out

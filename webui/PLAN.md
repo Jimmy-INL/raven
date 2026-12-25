@@ -2,36 +2,38 @@
 
 Living plan for RAVEN Studio. Revisit it before starting the next piece of work. Visual design
 rules are in [DESIGN.md](DESIGN.md); how to run it is in [README.md](README.md). Last updated
-2026-12-14.
+2026-12-24.
 
 ## Where things stand
 
 | Piece | State | Where |
 |---|---|---|
-| Canvas, Outline, XML, Run views | Built and tested | `webui/frontend/src` |
+| Canvas, Outline, XML, Run, Results views | Built and tested | `webui/frontend/src` |
 | Run console + Python env check | Built. Env chip next to Run; library-version failure explained, opt-in "Run anyway" | `modes/RunMode.tsx`, `shell/EnvStatus.tsx`, `backend/envcheck.py` |
-| Output dashboard | **In Studio** under Run > Outputs > Plots dashboard; recent runs and Browse to any earlier run; Data files keeps the full output list | `public/dashboard/`, `modes/RunResults.tsx`, `backend/runscan.py` |
+| Results view | Top-level view (key `5`): one run bar (this deck's last run, recent runs, Browse); tabs Plots (the dashboard, embedded without its own run bar) and Data files (the former Run > Outputs) | `modes/ResultsMode.tsx`, `modes/DashboardFrame.tsx`, `modes/Outputs.tsx`, `public/dashboard/`, `backend/runscan.py` |
+| Palette blocks from real decks | Filled-in blocks cut from RAVEN's own decks (user guide first; decks meant to fail, gold and ErrorChecks skipped); Insert, or Insert with what it uses | `shell/PaletteSnippets.tsx`, `backend/snippets.py`, `backend/companions.py` |
 | Decks opened from a file | Run from their own folder (found by content, or asked) | `shell/DeckFolder.tsx`, `/api/decks/locate` |
-| Branch | `raven_studio` on origin (Jimmy-INL fork); no PR yet | |
+| Branch | `studio_workflows` on origin (Jimmy-INL fork); no PR yet | |
 | Language server (VS Code) | Separate PR #2657, not connected to Studio (on hold by choice) | `~/projects/raven-lsp` |
 | Plugin hooks | Dashboard slots and labels, and input explorers (Explore view), from a plugin's `studio.py` (section 5) | `backend/pluginhooks.py`, `modes/ExploreMode.tsx` |
 
 ## 1. Dashboard and Studio: one app, two places to look at results
 
-**Today the dashboard is a separate page with its own server.** Studio cannot reach it, and it
-cannot see Studio's runs except through the folder browser. That has to end: the dashboard
-belongs inside Studio.
+The dashboard was a separate page with its own server, unable to see Studio's runs except through
+the folder browser. Since 2026-12-24 it is inside Studio, served by Studio's backend, as the
+Results view's Plots tab.
 
 ### Decided and built (2026-12-24): a top-level "Results" view
 
-**Status: built** (`modes/ResultsMode.tsx`, uncommitted on `studio_workflows`). Run bar (which folder,
+**Status: built** (`modes/ResultsMode.tsx`, on `studio_workflows`). Run bar (which folder,
 how it got there, the deck that wrote it, when; a warning when that is not the open deck), picker
 (This deck's last run / Recent runs with a filter / Browse...), tabs **Plots** (the dashboard iframe,
 URL contract unchanged) and **Data files** (Outputs + CsvPlot over any folder, through the read-only
 `/api/results/files` and `/api/results/csv` routes). A clean run switches to Results with a "Back to the
 log" toast; Run keeps only its log plus "Open in Results". `?run=` deep link, key `5` (Explore moved
-to `6`), last folder remembered per deck. Still open: the dashboard keeps its own run bar inside the
-iframe (it cannot change), so the two pickers are kept in step by its `dashboard:run` message.
+to `6`), last folder remembered per deck. There is one run bar: embedded (`embedded=1`) the dashboard
+hides its own and reports what it shows with its `dashboard:run` message. A working directory RAVEN
+has not written yet is an answer (`exists: false`), not a 404.
 
 The design as proposed:
 
@@ -57,9 +59,8 @@ the good parts of that work:
   the run started" filter, the per-deck memory, and showing CSV / text / PDF outputs, which the
   dashboard does not do yet;
 - drop: the tick-list picker (the dashboard's empty slots replace it);
-- fix: `backend/app.py` has **two `runFile` routes** with the same name and overlapping paths
-  (`/api/runs/{id}/file/{relPath:path}` and `/api/runs/{id}/file/{name}`), one from each
-  session. Only one can remain.
+- fix (done): `backend/app.py` had two `runFile` routes with overlapping paths; only
+  `/api/runs/{runId}/file/{relPath:path}` remains.
 
 **Resolved:** Results is its own top-level view; the Run view's Outputs toggle is gone and Outputs is its Data files tab; the duplicate `runFile` route is gone. Original question: which work the Studio worktree keeps (that session's, mine, or a merge as
 above), and whether Results is its own top-level view (proposed) or a tab inside Run.
@@ -89,17 +90,16 @@ What the user asked for, and what the preview does (tested in a real browser):
 - **Efficiency:** previews (480 px WebP) and animation frames are built once per folder and
   cached; reopening a folder takes about 1 ms.
 
-Files: `runscan.py` (folder scan: becomes a backend module), `dashserver.py` (stand-in for
-Studio routes: becomes `/api/results/...`), `dashboard.html` + `dashboard.js` (the page: becomes
-a React view).
+Files: `backend/runscan.py` (folder scan), the `/api/results/...` routes in `backend/app.py`, and
+`public/dashboard/dashboard.html` + `dashboard.js` (the page, embedded in Results as an iframe).
 
 ### To do when folding it in
 
-1. Move `runscan.py` into `webui/backend/`; routes `/api/results/scan`, `/api/results/runs`,
-   `/api/results/dirs`, `/api/results/file` (path-checked like today).
-2. Port the page to a `Results` React view (same behavior), reuse Studio's tokens and shell.
-3. Run → Results on success; `?run=` deep link.
-4. Add the non-plot outputs (CSV preview table, text, PDF) from the Outputs work.
+1. Done: `runscan.py` is in `webui/backend/`; routes `/api/results/scan`, `/api/results/runs`,
+   `/api/results/dirs`, `/api/results/file` (path-checked).
+2. Not done: the page is embedded as an iframe in the Results view, not ported to React.
+3. Done: Run → Results on success; `?run=` deep link.
+4. Done: the non-plot outputs (CSV preview, text, PDF) are the Results view's Data files tab.
 5. Decide where previews are cached: inside each run folder (`.dashboard/`, today) or a central
    cache under the user's home. **Decision needed.**
 6. Recent-runs search covers installed plugins' folders (done).
@@ -328,9 +328,8 @@ Plugin-specific details are kept in the plugin's own repository, not here.
 
 ## Open decisions (summary)
 
-1. Which work the Studio worktree keeps: the uncommitted Outputs tab, the dashboard preview, or a
-   merge (proposed: dashboard as the one results surface, reusing the Outputs backend pieces).
-2. Results as a top-level view (proposed) or a tab inside Run.
+1. Decided: the dashboard is the one plots surface, the Outputs work is the Data files tab.
+2. Decided: Results is a top-level view.
 3. Preview cache location: inside each run folder, or central.
 4. Push `raven_studio` onto PR #2556 (force-push rewrites that open PR; confirm first).
 5. Upgrade order above.
