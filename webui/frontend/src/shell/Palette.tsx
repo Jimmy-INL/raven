@@ -10,6 +10,8 @@ import { canvasBridge, useInteraction, type PaletteItem } from '../canvas/intera
 import { portsFor, resolveWiring, type Entity } from '../lib/graph'
 import { getSpec } from '../lib/specs'
 import { entitiesOf } from '../lib/graph'
+import { useSnippets } from '../lib/snippets'
+import { SnippetList, SnippetToggle } from './PaletteSnippets'
 
 interface Card extends PaletteItem { summary: string; popular: boolean; path: string[] }
 
@@ -60,6 +62,8 @@ export default function Palette() {
   const groups = useCards(query)
   const blocks = useSpecs(s => s.blocks)
   const searchRef = useRef<HTMLInputElement>(null)
+  // the real-deck example counts load on the first unfold or search (a user action), never on deck load
+  const loadSnippetCounts = useSnippets(s => s.loadCounts)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === '/' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); searchRef.current?.focus() }
@@ -76,7 +80,7 @@ export default function Palette() {
         </div>
         <label className="relative block">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden />
-          <input ref={searchRef} className="field pl-8 pr-8" placeholder="Search 200+ types" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search entity types" />
+          <input ref={searchRef} className="field pl-8 pr-8" placeholder="Search 200+ types" value={query} onChange={e => { setQuery(e.target.value); loadSnippetCounts() }} aria-label="Search entity types" />
           <span className="kbd absolute right-2 top-1/2 -translate-y-1/2">/</span>
         </label>
       </div>
@@ -90,7 +94,7 @@ export default function Palette() {
           return (
             <section key={g.block} className="mb-0.5">
               <button className="sticky top-0 z-10 w-full flex items-center gap-2 h-8 px-2 rounded-s bg-panel hover:bg-sunk cursor-pointer text-left" aria-expanded={isOpen}
-                onClick={() => setOpen(o => ({ ...o, [g.block]: !isOpen }))}>
+                onClick={() => { setOpen(o => ({ ...o, [g.block]: !isOpen })); loadSnippetCounts() }}>
                 <ChevronRight size={14} className="text-ink-3 transition-transform duration-150" style={{ transform: isOpen ? 'rotate(90deg)' : undefined }} aria-hidden />
                 <Icon size={14} style={{ color: l.hue }} aria-hidden />
                 <span className="text-sm font-medium text-ink">{g.block}</span>
@@ -121,11 +125,14 @@ function SkeletonGroups() {
   )
 }
 
-function PaletteCard({ card }: { card: Card }) {
+function PaletteCard({ card, searching }: { card: Card; searching: boolean }) {
   const l = look(card.block)
   const setDragging = useInteraction(s => s.setDragging)
   const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const label = card.subType ?? card.type
+  // the real-deck examples of this type: closed until the user opens them
+  const [examples, setExamples] = useState(false)
+  const settings = SETTINGS_BLOCKS.includes(card.block)
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
@@ -156,7 +163,7 @@ function PaletteCard({ card }: { card: Card }) {
   }
   const add = () => canvasBridge.drop?.({ block: card.block, type: card.type, subType: card.subType }, null, useDeck.getState().selected && entitiesOf(useDeck.getState().deck).some(x => x.id === useDeck.getState().selected) ? useDeck.getState().selected : null)
   return (
-    <li>
+    <li className="relative group/card" onPointerEnter={settings ? undefined : useSnippets.getState().loadCounts}>
       <button
         className="group w-full flex items-start gap-2 px-2 py-1.5 rounded-s text-left cursor-grab active:cursor-grabbing hover:bg-sunk focus-visible:bg-sunk touch-none select-none"
         onPointerDown={onPointerDown}
@@ -176,6 +183,8 @@ function PaletteCard({ card }: { card: Card }) {
         </span>
         <GripVertical size={14} className="mt-0.5 text-ink-3 opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden />
       </button>
+      {!settings && <SnippetToggle kind={card} open={examples} onToggle={() => setExamples(v => !v)} searching={searching} />}
+      <AnimatePresence initial={false}>{examples && <SnippetList kind={card} />}</AnimatePresence>
     </li>
   )
 }
@@ -311,7 +320,7 @@ function CardTree({ cards, block, folderOrder, searching, open, setOpen }: {
     else if (!seen.has(c.path[0])) { seen.add(c.path[0]); items.push(root.folders.find(f => f.name === c.path[0])!) }
   }
   return <>{items.map(it => ('key' in it ? <FolderView key={it.key} f={it} depth={1} searching={searching} open={open} setOpen={setOpen} />
-    : <PaletteCard key={`${it.type}/${it.subType ?? ''}`} card={it} />))}</>
+    : <PaletteCard key={`${it.type}/${it.subType ?? ''}`} card={it} searching={searching} />))}</>
 }
 
 function FolderView({ f, depth, searching, open, setOpen }: {
@@ -332,7 +341,7 @@ function FolderView({ f, depth, searching, open, setOpen }: {
           <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden" style={{ paddingLeft: 10 }}>
             {f.folders.map(sub => <FolderView key={sub.key} f={sub} depth={depth + 1} searching={searching} open={open} setOpen={setOpen} />)}
-            {f.cards.map(c => <PaletteCard key={`${c.type}/${c.subType ?? ''}`} card={c} />)}
+            {f.cards.map(c => <PaletteCard key={`${c.type}/${c.subType ?? ''}`} card={c} searching={searching} />)}
           </motion.ul>
         )}
       </AnimatePresence>

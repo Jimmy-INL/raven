@@ -40,6 +40,7 @@ from . import pluginhooks as pluginhooksModule
 from . import palette as paletteModule
 from . import runscan as runscanModule
 from . import schema as schemaModule
+from . import snippets as snippetsModule
 from . import workflows as workflowsModule
 from .docs import summary, toMarkdown
 from .runs import RunManager, fileInside, listOutputs
@@ -307,6 +308,28 @@ def companionTemplates(entities: str = '[]'):
   except ValueError as err:
     raise HTTPException(400, str(err))
   return companionsModule.templateMatch(have)
+
+
+@app.get('/api/snippets')
+def snippetList(block: str, type: str, subType: str | None = None, uses: bool = True):   # pylint: disable=redefined-builtin
+  """
+    Filled-in blocks of one entity kind, cut from RAVEN's user-guide and test decks, best first.
+    @ In, block, str, the entity's block (e.g. Samplers)
+    @ In, type, str, the entity's tag (e.g. MonteCarlo)
+    @ In, subType, str, optional, its subType (none: every subType of the type)
+    @ In, uses, bool, optional, add what each block references in its deck (for "Insert with what it uses")
+    @ Out, list, snippets (see snippets.snippetsFor)
+  """
+  return snippetsModule.snippetsFor(block, type, subType or None, withUses=uses)
+
+
+@app.get('/api/snippets/counts')
+def snippetCounts():
+  """
+    @ In, None
+    @ Out, dict, {"Samplers|MonteCarlo|*" or "Models|ROM|MSR": number of snippets}
+  """
+  return snippetsModule.counts()
 
 
 class Locate(BaseModel):

@@ -152,7 +152,7 @@ function focusField(b: Blank) {
 interface Seg { text: string; cls?: string; blank?: string }
 
 // syntax colours, and the blank spots (empty attribute values, empty elements) marked
-function markLines(xml: string, node: DeckNode | undefined, blanks: Blank[]): Seg[][] {
+export function markLines(xml: string, node: DeckNode | undefined, blanks: Blank[]): Seg[][] {
   if (!node) return []
   const emptyTags = new Set(blanks.filter(b => b.kind === 'text').map(b => b.name))
   const emptyAttrs = new Set(blanks.filter(b => b.kind === 'attribute').map(b => b.name))

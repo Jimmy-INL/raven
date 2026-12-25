@@ -55,6 +55,18 @@ export interface CompanionTemplateMatch {
   missing: CompanionKind[]
   prefill: Record<string, string>   // choice answers of the matching build (e.g. {sampling: 'LHS'})
 }
+// real-deck snippets (backend/snippets.py): filled-in blocks cut from RAVEN's user-guide and test decks
+export interface SnippetRef { role: string; name: string; block: string; type: string; subType: string | null }
+export interface SnippetBlock { block: string; type: string; subType: string | null; name: string; xml: string }
+export interface Snippet extends SnippetBlock {
+  id: number
+  deck: string            // repo-relative source deck
+  label: 'guide' | 'test'
+  description: string     // first sentence of the deck's TestInfo description, else its file name
+  refs: SnippetRef[]      // the names it references (they may be missing from the user's deck)
+  uses?: SnippetBlock[]   // what it references in its own deck, and what those reference
+  size: number; complete: number; rare: number
+}
 export interface EnvCheck {
   ok: boolean
   state: 'ok' | 'outdated' | 'missing' | 'error'
@@ -147,6 +159,12 @@ export const api = {
   companionTemplates: (entities: CompanionEntity[]) =>
     get<CompanionTemplateMatch[]>(`/api/companions/templates?entities=${encodeURIComponent(JSON.stringify(
       entities.map(e => ({ block: e.block, type: e.type, subType: e.subType ?? null }))))}`),
+  snippets: (block: string, type: string, subType?: string | null) => {
+    const q = new URLSearchParams({ block, type })
+    if (subType) q.set('subType', subType)
+    return get<Snippet[]>(`/api/snippets?${q}`)
+  },
+  snippetCounts: () => get<Record<string, number>>('/api/snippets/counts'),
   env:(refresh = false) => get<EnvCheck>(`/api/env${refresh ? '?refresh=true' : ''}`),
   explore: (name: string, text: string) => post<{ explorer: Explorer | null }>('/api/explore', { name, text }),
   locateDeck: (name: string, xml: string) => post<{ needsFolder: boolean; folders: string[] }>('/api/decks/locate', { name, xml }),
