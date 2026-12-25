@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { insertSnippet, insertSnippetIntoDeck, snippetKey } from './snippets'
-import { discardableId } from './discard'
+import { discardableId, discardableIds, discardJustAdded } from './discard'
 import { useDeck } from './store'
 import { parseXML, toXML } from './deck'
 import { entitiesOf, refsOf, sequenceOf } from './graph'
@@ -82,5 +82,39 @@ describe('inserting a real-deck snippet', () => {
     expect(entitiesOf(now.deck).map(e => e.name)).toEqual(['sigma', 'mc'])
     now.undo()
     expect(useDeck.getState().deck).toBe(start)
+  })
+
+  it('takes back everything an insert with what it uses added, in one undo step', () => {
+    const s = useDeck.getState()
+    const start = parseXML('<Simulation><RunInfo><Sequence>first</Sequence></RunInfo><Steps><IOStep name="first"/></Steps><DataObjects><PointSet name="mine"/></DataObjects></Simulation>')
+    s.setDeck(start)
+    const uses = [
+      block('Samplers', 'MonteCarlo', 'mc', MC),
+      block('Distributions', 'Uniform', 'sigma', '<Uniform name="sigma"/>'),
+      block('DataObjects', 'PointSet', 'samples', '<PointSet name="samples"/>'),
+    ]
+    const out = insertSnippetIntoDeck(snippet(block('Steps', 'MultiRun', 'sample', STEP), uses), true)
+    const added = useDeck.getState().added!
+    expect(added.ids).toEqual(out.entities.map(e => e.id))
+    expect(added.withUses).toBe(true)
+    expect(discardableIds(useDeck.getState())).toHaveLength(4)
+    const inserted = toXML(useDeck.getState().deck)
+    const depth = useDeck.getState().past.length
+    expect(discardJustAdded()).toBe(true)
+    const after = useDeck.getState()
+    expect(after.past.length).toBe(depth + 1)               // one step
+    expect(entitiesOf(after.deck).map(e => e.name)).toEqual(['first', 'mine'])
+    expect(toXML(after.deck)).toBe(toXML(start))            // the blocks the insert created go too
+    after.undo()
+    expect(toXML(useDeck.getState().deck)).toBe(inserted)   // Cmd Z brings all of them back
+  })
+
+  it('a plain Insert takes back only its block and gets the companion hint', () => {
+    const s = useDeck.getState()
+    s.setDeck(deckWith(''))
+    insertSnippetIntoDeck(snippet(block('Samplers', 'MonteCarlo', 'mc', MC), [block('Distributions', 'Uniform', 'sigma', '<Uniform name="sigma"/>')]))
+    const added = useDeck.getState().added!
+    expect(added.withUses).toBe(false)
+    expect(discardableIds(useDeck.getState())).toEqual([added.id])
   })
 })

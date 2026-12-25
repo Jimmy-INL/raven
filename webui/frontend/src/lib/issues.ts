@@ -41,6 +41,9 @@ export function missingFields(node: DeckNode, spec: NodeSpec | undefined, trail 
   return out
 }
 
+// plot subTypes that name their data in other tags, not <source> (SyntheticCloud: <training>, <samples>)
+const NO_SOURCE = new Set(['SyntheticCloud'])
+
 export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | undefined, refs: Ref[], entities: Entity[] = []): Issue[] {
   const mine = refs.filter(r => r.from === entity.id)
   // a reference that finds its entity by name but does not say its type: RAVEN needs the type, and the
@@ -59,11 +62,13 @@ export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | un
     entityId: entity.id, nodeId: m.nodeId, kind: 'missing' as const, field: m.field, message: `${m.field} is required`,
   })), ...untyped]
   for (const p of portsFor(entity.block, entity.type, spec)) {
+    if (p.role === 'source' && NO_SOURCE.has(entity.subType ?? '')) continue
     if (p.required && !mine.some(r => r.role === p.role)) {
       issues.push({ entityId: entity.id, kind: 'port', field: p.role, message: `connect a ${p.role.toLowerCase()} (${p.accepts.join(' or ')})` })
     }
   }
-  for (const r of mine.filter(r => !r.to)) {
+  // a name in a block loaded with <ExternalXML> is likely in that file: a note (refs carry it), not an issue
+  for (const r of mine.filter(r => !r.to && !r.external)) {
     issues.push({ entityId: entity.id, nodeId: r.id, kind: 'dangling', field: r.role, message: `${r.plain ? r.path : r.role} points at "${r.targetName}", which is not in this deck` })
   }
   // RAVEN (Steps/MultiRun.py) refuses a data object that is both an Input and an Output of a MultiRun

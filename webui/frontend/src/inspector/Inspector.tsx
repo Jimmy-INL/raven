@@ -4,7 +4,7 @@
 //   Guided      Essentials plus the spec's explanation under every field
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, ChevronRight, Info, Link2, Plus, Trash2, Unlink, X } from 'lucide-react'
+import { Check, ChevronRight, FileText, Info, Link2, Plus, Trash2, Unlink, X } from 'lucide-react'
 import { useDeck, type Detail } from '../lib/store'
 import { useGraph } from '../lib/useGraph'
 import { useEntitySpec, useSpecs } from '../lib/specs'
@@ -136,7 +136,12 @@ function Connections({ entity, spec }: { entity: Entity; spec?: NodeSpec }) {
           </div>
         )}
       </div>
-      {mine.some(r => !r.to) && <p className="mt-1 text-2xs text-bad">Names in red are not in this deck: see the issues above to create them.</p>}
+      {mine.some(r => !r.to && !r.external) && <p className="mt-1 text-2xs text-bad">Names in red are not in this deck: see the issues above to create them.</p>}
+      {mine.filter(r => r.external).map(r => (
+        <p key={r.id} className="mt-1 text-2xs text-ink-3" data-external={r.id}>
+          <span className="font-code">{r.targetName}</span> is not in this file: its block is loaded from {r.external} (ExternalXML).
+        </p>
+      ))}
     </section>
   )
 }
@@ -157,9 +162,11 @@ function PortLine({ entity, port }: { entity: Entity; port: PortSpec }) {
         {wired.map(r => {
           const to = r.to ? graph.byId.get(r.to) : undefined
           return (
-            <span key={r.id} className="group inline-flex items-center gap-1 h-6 pl-1.5 pr-0.5 rounded-s border border-line bg-panel-2 font-code text-[12px]">
-              {to ? <span className="w-1.5 h-1.5 rounded-full" style={{ background: look(to.block).hue }} /> : <Unlink size={11} className="text-bad" aria-hidden />}
-              <span className={to ? 'text-ink' : 'text-bad'}>{r.path.includes('variable[') ? `${r.path.match(/variable\[([^\]]+)\]/)?.[1]}: ` : ''}{r.targetName}</span>
+            <span key={r.id} className="group inline-flex items-center gap-1 h-6 pl-1.5 pr-0.5 rounded-s border border-line bg-panel-2 font-code text-[12px]"
+              title={r.external ? `from ${r.external}` : undefined}>
+              {to ? <span className="w-1.5 h-1.5 rounded-full" style={{ background: look(to.block).hue }} />
+                : r.external ? <FileText size={11} className="text-ink-3" aria-hidden /> : <Unlink size={11} className="text-bad" aria-hidden />}
+              <span className={to ? 'text-ink' : r.external ? 'text-ink-2' : 'text-bad'}>{r.path.includes('variable[') ? `${r.path.match(/variable\[([^\]]+)\]/)?.[1]}: ` : ''}{r.targetName}</span>
               {r.implicit ? <span className="pr-1 text-2xs text-ink-3" title="Named in the plot settings">in plot</span> : (
                 <button className="grid place-items-center w-4 h-4 rounded-[3px] text-ink-3 hover:text-bad hover:bg-bad-soft cursor-pointer" onClick={() => commit(removeRef(deck, r.id))} aria-label={`Disconnect ${r.targetName}`}>
                   <X size={11} />
@@ -418,7 +425,7 @@ function WirePanel({ refId }: { refId: string }) {
     <div className="px-4 py-4 space-y-3">
       <h2 className="panel-title flex items-center gap-1.5"><Link2 size={15} className="text-cher" aria-hidden />Connection</h2>
       <div className="flex items-center gap-2 flex-wrap">
-        {from && <EntityChip e={from} />}<span className="text-xs text-ink-2">{ref.path} =</span>{to ? <EntityChip e={to} /> : <span className="font-code text-bad text-sm">{ref.targetName}</span>}
+        {from && <EntityChip e={from} />}<span className="text-xs text-ink-2">{ref.path} =</span>{to ? <EntityChip e={to} /> : <span className={`font-code text-sm ${ref.external ? 'text-ink-2' : 'text-bad'}`}>{ref.targetName}{ref.external && <span className="font-sans text-2xs text-ink-3"> from {ref.external}</span>}</span>}
       </div>
       {node && <pre className="rounded-m bg-sunk p-2.5 text-2xs font-code text-ink overflow-auto">{`<${node.tag}${Object.entries(node.attrs).map(([k, v]) => ` ${k}="${v}"`).join('')}>${node.text}</${node.tag}>`}</pre>}
       <button className="btn-line text-bad" onClick={() => commit(removeRef(deck, ref.id), null)}><Unlink size={14} aria-hidden />Disconnect</button>
@@ -567,7 +574,7 @@ function SectionPanel({ node, block, spec }: { node: DeckNode; block: string; sp
 async function createMissing(refIds: string[], pick?: Target): Promise<{ created: number; skipped: { ref: Ref; choices: Target[] }[] }> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const before = useDeck.getState().deck
-    const refs = refsOf(before).filter(r => !r.to && refIds.includes(r.id))
+    const refs = refsOf(before).filter(r => !r.to && !r.external && refIds.includes(r.id))
     if (!refs.length) return { created: 0, skipped: [] }
     let out: Awaited<ReturnType<typeof createAllReferenced>>
     if (pick) {

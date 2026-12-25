@@ -38,6 +38,17 @@ export function splitSuggestions(list: CompanionSuggestion[]): { main: Companion
   return { main: list.filter(s => !isExtra(s)), extras: list.filter(isExtra) }
 }
 
+// The suggestions the anchor does not already have: a link it already makes in that role (a snippet's
+// <Sampler>mc</Sampler>, resolved or waiting for Create it) or a link something already makes to it in
+// that role is not suggested again. Co-occurring kinds the deck has are dropped by the server.
+export function unsatisfied(list: CompanionSuggestion[], anchorId: string, refs: { from: string; to: string | null; role: string }[]): CompanionSuggestion[] {
+  return list.filter(s => {
+    if (s.relation === 'uses' && s.port) return !refs.some(r => r.from === anchorId && r.role === s.port)
+    if (s.relation === 'usedBy' && s.port) return !refs.some(r => r.to === anchorId && r.role === s.port)
+    return true
+  })
+}
+
 // How a type reads in a sentence: "MultiRun Step", "Uniform distribution", "PointSet", "MSR ROM"
 const NOUN: Record<string, string> = {
   Steps: 'Step', Samplers: 'sampler', Optimizers: 'optimizer', Models: 'model', Distributions: 'distribution',

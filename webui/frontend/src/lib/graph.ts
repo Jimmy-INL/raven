@@ -40,16 +40,46 @@ export interface Ref {
   path: string        // where it sits in the from-entity, for labels: "variable[v0] / distribution"
   implicit?: boolean  // read from plot settings ("samples|Output|r"); shown, but edited in the plot itself
   plain?: boolean     // a plain-name reference (<distribution>dist1</distribution>): no class or type to write
+  external?: string   // unresolved, but its block is loaded with <ExternalXML>: the file it may come from
 }
 
 // Plot settings name their data inline: <x>samples|Input|v0</x>
 const PIPE_REF = /^\s*([A-Za-z_][\w.-]*)\|(Input|Output|input|output)\b/
+// every data name in plot-settings text, with what precedes it ("ans2, outputDataMC|Output|ans2")
+const PIPE_NAME = /(^|[\s,(])([A-Za-z_][\w.-]*)(?=\|(?:Input|Output|input|output)\b)/g
+
+// Rewrite the data names in plot-settings text ("samples|Output|y" -> "samples2|Output|y"), keeping
+// everything after the name. `to` gives the new name, or undefined to keep it.
+export function renamePipeRefs(text: string, to: (name: string) => string | undefined): string {
+  return text.replace(PIPE_NAME, (all, pre: string, name: string) => {
+    const next = to(name)
+    return next ? `${pre}${next}` : all
+  })
+}
+
+// Blocks an <ExternalXML> may fill, with the file each loads from: a top-level
+// <ExternalXML node="Samplers" xmlToLoad="shared/samplers.xml"/>, or one inside the block. Names in
+// those blocks are not in this file, so a reference this file cannot resolve may be found there.
+export function externalSources(deck: DeckNode): Map<string, string> {
+  const out = new Map<string, string>()
+  const file = (x: DeckNode) => (x.attrs.xmlToLoad ?? '').trim().split(/[\\/]/).pop() || 'an external file'
+  for (const c of deck.children) {
+    if (c.tag === 'ExternalXML' && c.attrs.node) {
+      const block = c.attrs.node.trim()
+      if (!out.has(block)) out.set(block, file(c))
+    } else {
+      const inner = c.children.find(k => k.tag === 'ExternalXML')
+      if (inner && !out.has(c.tag)) out.set(c.tag, file(inner))
+    }
+  }
+  return out
+}
 
 // Plain-name references RAVEN resolves by name (no class/type attributes), keyed by tag.
 // Learned from the RAVEN test suite: <distribution> in Samplers/Optimizers, <source> in OutStreams, ...
 export const NAME_REFS: Record<string, string[]> = {
   distribution: ['Distributions'],
-  source: ['DataObjects', 'Databases'],
+  source: ['DataObjects', 'Databases', 'Models'],   // a Print of a ROM names the model
   function: ['Functions'],
   Target: ['Functions'],
   target: ['Functions'],
@@ -69,6 +99,8 @@ export function entitiesOf(deck: DeckNode): Entity[] {
   for (const block of deck.children) {
     if (!(ENTITY_BLOCKS as readonly string[]).includes(block.tag)) continue
     for (const e of block.children) {
+      // an <ExternalXML> inside a block loads entities from a file; it is not one itself
+      if (e.tag === 'ExternalXML') continue
       out.push({ id: e.id, block: block.tag, type: e.tag, name: e.attrs.name ?? '', subType: e.attrs.subType || undefined })
     }
   }
@@ -83,13 +115,8 @@ export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
     return hits.find(h => (!block || h.block === block) && (!type || h.type === type))
       ?? hits.find(h => !block || h.block === block) ?? null
   }
-  // a block an <ExternalXML> may fill (<ExternalXML node="Distributions" .../>, or one inside the block):
-  // its names are not in this file, so a plain name missing here may be in that one
-  const external = new Set<string>()
-  for (const c of deck.children) {
-    if (c.tag === 'ExternalXML' && c.attrs.node) external.add(c.attrs.node.trim())
-    else if (c.children.some(k => k.tag === 'ExternalXML')) external.add(c.tag)
-  }
+  // a name this file lacks in a block an <ExternalXML> fills may be in that file: not dangling
+  const external = externalSources(deck)
   const refs: Ref[] = []
   for (const from of entities) {
     const node = findById(deck, from.id)
@@ -103,14 +130,19 @@ export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
         const isRef = !!c.attrs.class && (c.attrs.type !== undefined || (ENTITY_BLOCKS as readonly string[]).includes(c.attrs.class))
         if (isRef && text && !c.children.length) {
           const to = resolve(text, c.attrs.class, c.attrs.type)
-          refs.push({ id: c.id, from: from.id, to: to?.id ?? null, role: c.tag, targetName: text, targetBlock: c.attrs.class, path: [...trail, c.tag].join(' / ') })
+          const ext = to ? undefined : external.get(c.attrs.class)
+          refs.push({ id: c.id, from: from.id, to: to?.id ?? null, role: c.tag, targetName: text, targetBlock: c.attrs.class, path: [...trail, c.tag].join(' / '), ...(ext ? { external: ext } : {}) })
         } else if (NAME_REFS[c.tag] && text && !c.children.length) {
           const blocks = NAME_REFS[c.tag]
           const to = blocks.map(b => resolve(text, b)).find(Boolean) ?? null
           // plain names are only edges when they resolve (<source> can also be a literal file name),
           // except where the tag can only name an entity: then a missing name is a dangling reference
-          if (to || (strictNameRef(from.block, c.tag, n.tag) && !blocks.some(b => external.has(b)))) {
-            refs.push({ id: c.id, from: from.id, to: to?.id ?? null, role: c.tag, targetName: text, targetBlock: to?.block ?? blocks[0], path: [...trail, c.tag].join(' / '), plain: true })
+          // (an OutStream's <source> into a block loaded with <ExternalXML> is likely in that file; a ROM's
+          // <Target> is a variable whatever the deck loads)
+          const extBlock = to ? undefined : blocks.find(b => external.has(b))
+          if (to || strictNameRef(from.block, c.tag, n.tag) || (extBlock && from.block === 'OutStreams' && c.tag === 'source')) {
+            refs.push({ id: c.id, from: from.id, to: to?.id ?? null, role: c.tag, targetName: text, targetBlock: to?.block ?? extBlock ?? blocks[0],
+              path: [...trail, c.tag].join(' / '), plain: true, ...(extBlock ? { external: external.get(extBlock) } : {}) })
           }
         }
         if (c.children.length) walk(c, [...trail, label])
@@ -118,7 +150,7 @@ export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
     }
     walk(node, [])
     if (from.block === 'OutStreams') {
-      const seen = new Set(refs.filter(r => r.from === from.id).map(r => r.to))
+      const seen = new Set<string | null>(refs.filter(r => r.from === from.id).map(r => r.to))
       const scan = (n: DeckNode) => {
         for (const c of n.children) {
           const m = !c.children.length ? PIPE_REF.exec(c.text) : null
@@ -126,6 +158,10 @@ export function refsOf(deck: DeckNode, entities = entitiesOf(deck)): Ref[] {
           if (to && !seen.has(to.id)) {
             seen.add(to.id)
             refs.push({ id: c.id, from: from.id, to: to.id, role: 'source', targetName: to.name, targetBlock: 'DataObjects', path: 'plotSettings', implicit: true })
+          } else if (m && !to && external.has('DataObjects') && !seen.has(`external:${m[1]}`)) {
+            // its data object is in a file this deck loads: the plot has its source, from there
+            seen.add(`external:${m[1]}`)
+            refs.push({ id: c.id, from: from.id, to: null, role: 'source', targetName: m[1], targetBlock: 'DataObjects', path: 'plotSettings', implicit: true, external: external.get('DataObjects') })
           }
           scan(c)
         }
@@ -205,7 +241,7 @@ export function portsFor(block: string, type: string, spec?: { children: { name:
   if (block === 'Samplers' || block === 'Optimizers') {
     ports.unshift({ role: 'distribution', accepts: ['Distributions'], many: true, required: false, under: 'variable' })
   }
-  if (block === 'OutStreams' && !ports.some(p => p.role === 'source')) ports.unshift({ role: 'source', accepts: ['DataObjects', 'Databases'], many: true, required: true })
+  if (block === 'OutStreams' && !ports.some(p => p.role === 'source')) ports.unshift({ role: 'source', accepts: ['DataObjects', 'Databases', 'Models'], many: true, required: true })
   // one port per role, whatever source listed it first
   return ports.filter((p, i) => ports.findIndex(q => q.role === p.role) === i)
 }
@@ -304,11 +340,26 @@ function containsId(n: DeckNode, id: string): boolean {
   return n.children.some(c => c.id === id || containsId(c, id))
 }
 
-// Rename an entity and every reference to it, so wires survive renames.
+// Rename an entity and every reference to it, so wires survive renames. A reference names it as its
+// whole text; plot settings name a data object before the first | ("samples|Output|y"), and only that
+// name changes (in every plot setting, not just the one the canvas draws a wire for).
 export function renameEntity(deck: DeckNode, entity: Entity, next: string): DeckNode {
-  const refs = refsOf(deck).filter(r => r.to === entity.id)
+  const refs = refsOf(deck).filter(r => r.to === entity.id && !r.implicit)
   let out = updateNode(deck, entity.id, n => ({ ...n, attrs: { ...n.attrs, name: next } }))
   for (const r of refs) out = updateNode(out, r.id, n => ({ ...n, text: next }))
+  if (entity.block === 'DataObjects') {
+    const streams = blockNode(out, 'OutStreams')
+    const to = (name: string) => (name === entity.name ? next : undefined)
+    const walk = (n: DeckNode): DeckNode => {
+      if (!n.children.length) {
+        const text = renamePipeRefs(n.text, to)
+        return text === n.text ? n : { ...n, text }
+      }
+      const children = n.children.map(walk)
+      return children.every((c, i) => c === n.children[i]) ? n : { ...n, children }
+    }
+    if (streams) out = updateNode(out, streams.id, walk)
+  }
   // RunInfo/Sequence lists Step names
   if (entity.block === 'Steps') {
     const runInfo = out.children.find(c => c.tag === 'RunInfo')

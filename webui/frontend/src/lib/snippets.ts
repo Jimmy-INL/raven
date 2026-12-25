@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import { api, type Snippet, type SnippetBlock } from './api'
 import { parseXML } from './deck'
-import { entitiesOf, insertEntity, NAME_REFS, sequenceOf, setSequence, type Entity } from './graph'
+import { entitiesOf, insertEntity, NAME_REFS, renamePipeRefs, sequenceOf, setSequence, type Entity } from './graph'
 import { useDeck } from './store'
 import { useInteraction } from '../canvas/interaction'
 import type { DeckNode } from './types'
@@ -42,8 +42,6 @@ export const useSnippets = create<SnippetState>((set, get) => ({
   },
 }))
 
-const PIPE = /^(\s*)([A-Za-z_][\w.-]*)(\|(?:Input|Output|input|output)\b.*)$/s
-
 // the name as written when free, else the first free "name2", "name3" ...
 function freeName(taken: Set<string>, base: string): string {
   if (!taken.has(base)) return base
@@ -59,9 +57,8 @@ function retarget(node: DeckNode, block: string, renames: Map<string, string>): 
       if (n.attrs.class && text) next = renames.get(`${n.attrs.class}|${text}`)
       else if (NAME_REFS[n.tag] && text) next = NAME_REFS[n.tag].map(b => renames.get(`${b}|${text}`)).find(Boolean)
       else if (block === 'OutStreams') {
-        const m = PIPE.exec(n.text)
-        const to = m ? renames.get(`DataObjects|${m[2]}`) : undefined
-        if (m && to) return { ...n, text: `${m[1]}${to}${m[3]}` }
+        const text = renamePipeRefs(n.text, name => renames.get(`DataObjects|${name}`))
+        if (text !== n.text) return { ...n, text }
       }
       return next ? { ...n, text: next } : n
     }
@@ -100,12 +97,12 @@ export function insertSnippet(deck: DeckNode, main: SnippetBlock, uses: SnippetB
 }
 
 // The palette's Insert: one commit (one undo step), the new block selected, its XML preview and the
-// take-back x shown on it, and the canvas panned to what was added.
+// take-back x shown on it (taking back everything the insert added), and the canvas panned to it.
 export function insertSnippetIntoDeck(snippet: Snippet, withUses = false): Inserted {
   const s = useDeck.getState()
   const out = insertSnippet(s.deck, snippet, withUses ? snippet.uses ?? [] : [])
   s.commit(out.deck, out.node.id)
-  s.setAdded(out.node.id)
+  s.setAdded(out.node.id, { ids: out.entities.map(e => e.id), withUses: withUses && out.entities.length > 1 })
   useInteraction.getState().setReveal({ anchor: null, ids: out.entities.map(e => e.id) })
   return out
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { parseXML, toXML } from './deck'
-import { addRef, entitiesOf, portsFor, refsOf, removeEntity, removeRef, renameEntity, sequenceOf } from './graph'
+import { addRef, entitiesOf, portsFor, refsOf, removeEntity, removeRef, renameEntity, renamePipeRefs, sequenceOf } from './graph'
 import { entityIssues } from './issues'
 
 // parseXML uses the browser DOMParser; give the test one
@@ -60,6 +60,30 @@ describe('deck graph', () => {
     const mc = byName('monteCarlo')
     const renamed = renameEntity(deck, mc, 'mc')
     expect(toXML(renamed)).toContain('type="MonteCarlo">mc</Sampler>')
+  })
+
+  it('renaming a data object keeps the rest of every plot setting that names it', () => {
+    const plots = parseXML(`<Simulation><Steps><MultiRun name="run"><Output class="DataObjects" type="PointSet">samples</Output></MultiRun></Steps>
+      <DataObjects><PointSet name="samples"><Input>x</Input><Output>y</Output></PointSet><PointSet name="samplesB"/></DataObjects>
+      <OutStreams><Plot name="p" subType="GeneralPlot"><plotSettings><plot><type>scatter</type>
+        <x>samples|Input|x</x><y>samples|Output|y</y><z>samplesB|Output|y</z></plot></plotSettings></Plot>
+      <Print name="dump"><type>csv</type><source>samples</source></Print></OutStreams></Simulation>`)
+    const samples = entitiesOf(plots).find(e => e.name === 'samples')!
+    const xml = toXML(renameEntity(plots, samples, 'samples2'))
+    expect(xml).toContain('<x>samples2|Input|x</x>')
+    expect(xml).toContain('<y>samples2|Output|y</y>')
+    expect(xml).toContain('<z>samplesB|Output|y</z>')     // another data object whose name starts the same
+    expect(xml).toContain('<source>samples2</source>')
+    expect(xml).toContain('type="PointSet">samples2</Output>')
+  })
+
+  it('rewrites only the data names in plot-settings text', () => {
+    const to = (n: string) => (n === 'out' ? 'out2' : undefined)
+    expect(renamePipeRefs('out|Output|y', to)).toBe('out2|Output|y')
+    expect(renamePipeRefs('  out|input|x ', to)).toBe('  out2|input|x ')
+    expect(renamePipeRefs('ans2, dist2, out|Output|ans2', to)).toBe('ans2, dist2, out2|Output|ans2')
+    expect(renamePipeRefs('outer|Output|y', to)).toBe('outer|Output|y')
+    expect(renamePipeRefs('out', to)).toBe('out')
   })
 
   it('wiring the same reference twice is a no-op', () => {

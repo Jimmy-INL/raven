@@ -14,7 +14,7 @@ vi.mock('./api', () => ({
 
 import {
   companionOptions, isExtra, kindLabel, LIFT_MIN, phrase, prefillAnswers, rankChoices, shareText, splitSuggestions, spotNear, suggestionKey,
-  TEMPLATE_MIN_SCORE, templateOffers, viaPhrase, wiringFor,
+  TEMPLATE_MIN_SCORE, templateOffers, unsatisfied, viaPhrase, wiringFor,
 } from './companions'
 import { applyCompanions } from './companionActions'
 import { parseXML, toXML } from './deck'
@@ -48,6 +48,18 @@ describe('wiring direction', () => {
   it('cooccurs without one, or a link with no port: no wire', () => {
     expect(wiringFor(print).holder).toBeNull()
     expect(wiringFor({ ...uniform, port: null }).holder).toBeNull()
+  })
+})
+
+describe('hint after an insert', () => {
+  it('does not suggest a link the new block already makes, or one already made to it', () => {
+    const list = [multiRun, uniform, pointSet]
+    // a snippet MonteCarlo with its <distribution> written, not yet used by any Step
+    const own = [{ from: 'mc', to: null, role: 'distribution' }]
+    expect(unsatisfied(list, 'mc', own)).toEqual([multiRun, pointSet])
+    // a Step already samples with it
+    expect(unsatisfied(list, 'mc', [...own, { from: 'step', to: 'mc', role: 'Sampler' }])).toEqual([pointSet])
+    expect(unsatisfied(list, 'mc', [])).toEqual(list)
   })
 })
 

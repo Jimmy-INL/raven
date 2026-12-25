@@ -114,7 +114,7 @@ export async function createReferenced(deck: DeckNode, ref: Ref, pick?: Target):
 // picked come back in `skipped`.
 export async function createAllReferenced(deck: DeckNode, refs?: Ref[]): Promise<{ deck: DeckNode; created: { entity: Entity; ref: Ref }[]; skipped: { ref: Ref; choices: Target[] }[] }> {
   const wanted = refs ? new Set(refs.map(r => r.id)) : null
-  const todo = refsOf(deck).filter(r => !r.to && !r.implicit && (!wanted || wanted.has(r.id)))
+  const todo = refsOf(deck).filter(r => !r.to && !r.implicit && !r.external && (!wanted || wanted.has(r.id)))
   let next = deck
   const created: { entity: Entity; ref: Ref }[] = []
   const skipped: { ref: Ref; choices: Target[] }[] = []

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { discardableId, discardJustAdded } from './discard'
+import { discardableId, discardableIds, discardJustAdded } from './discard'
 import { useDeck } from './store'
 import { parseXML } from './deck'
 import { entitiesOf } from './graph'
@@ -10,6 +10,8 @@ describe('taking back a block added by mistake', () => {
     expect(discardableId({ added: { id: 'n1', depth: 3 }, past: [1, 2, 3] })).toBe('n1')
     expect(discardableId({ added: { id: 'n1', depth: 3 }, past: [1, 2, 3, 4] })).toBeNull()
     expect(discardableId({ added: null, past: [] })).toBeNull()
+    expect(discardableIds({ added: { id: 'n1', depth: 1, ids: ['n1', 'n2'] }, past: [1] })).toEqual(['n1', 'n2'])
+    expect(discardableIds({ added: { id: 'n1', depth: 1, ids: ['n1', 'n2'] }, past: [1, 2] })).toEqual([])
   })
   it('removes the block in one undo step', () => {
     const s = useDeck.getState()

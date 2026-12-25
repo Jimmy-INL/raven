@@ -1,7 +1,8 @@
 // Right after the user adds a block (palette, quick-add, drop), a small note under the new node:
 // "Usually goes with it: MultiRun, Uniform, PointSet  [Add all] [Pick] [x]". It never blocks and never
 // adds anything by itself; it goes away on Escape, on the next edit, or when another deck opens.
-// Decks opened whole (templates, examples, files) never get one: only an add sets `added`.
+// Decks opened whole (templates, examples, files) never get one: only an add sets `added`. An insert that
+// brought what it uses gets none, and a link the new block already makes is not suggested again.
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Sparkles, X } from 'lucide-react'
@@ -9,7 +10,7 @@ import { useReactFlow, useViewport } from '@xyflow/react'
 import { useDeck } from '../lib/store'
 import { useGraph } from '../lib/useGraph'
 import { look } from '../lib/blocks'
-import { kindLabel, phrase, shareText, splitSuggestions } from '../lib/companions'
+import { kindLabel, phrase, shareText, splitSuggestions, unsatisfied } from '../lib/companions'
 import { addCompanions, useCompanionUi } from '../lib/companionActions'
 import { useCompanions } from '../inspector/Companions'
 import { NODE_H, NODE_W } from '../lib/layout'
@@ -24,7 +25,8 @@ export default function CompanionHint() {
 
   // a new add shows the hint for that node; the next edit, another deck or Escape hides it
   useEffect(() => {
-    if (!added || !hints) return
+    // an insert that brought what it uses has its companions already
+    if (!added || !hints || added.withUses) return
     const at = useDeck.getState()
     setId(added.id)
     const stop = useDeck.subscribe((s, prev) => {
@@ -42,7 +44,7 @@ export default function CompanionHint() {
 
   const entity = id ? graph.byId.get(id) : undefined
   const list = useCompanions(entity)
-  const top = useMemo(() => splitSuggestions(list ?? []).main.slice(0, MAX), [list])
+  const top = useMemo(() => (entity ? unsatisfied(splitSuggestions(list ?? []).main, entity.id, graph.refs) : []).slice(0, MAX), [list, entity, graph.refs])
   return (
     <AnimatePresence>
       {entity && top.length > 0 && <Hint key={entity.id} id={entity.id} anchorType={entity.type} top={top} onClose={() => setId(null)} />}
