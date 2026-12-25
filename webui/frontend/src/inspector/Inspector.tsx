@@ -4,7 +4,7 @@
 //   Guided      Essentials plus the spec's explanation under every field
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronRight, Info, Link2, Plus, Trash2, Unlink, X } from 'lucide-react'
+import { Check, ChevronRight, Info, Link2, Plus, Trash2, Unlink, X } from 'lucide-react'
 import { useDeck, type Detail } from '../lib/store'
 import { useGraph } from '../lib/useGraph'
 import { useEntitySpec, useSpecs } from '../lib/specs'
@@ -77,7 +77,7 @@ function EntityPanel({ entity }: { entity: Entity }) {
           <div className="mx-4 mt-3 rounded-m border border-warn/30 bg-warn-soft px-3 py-2">
             <p className="text-sm font-medium text-ink mb-1">{issues.length === 1 ? '1 thing' : `${issues.length} things`} to finish</p>
             <ul className="space-y-0.5">
-              {issues.map((i, k) => <li key={k} className={`text-xs ${i.kind === 'error' || i.kind === 'dangling' ? 'text-bad' : 'text-ink-2'}`}>{i.message}{i.kind === 'dangling' && i.nodeId && <FixMissing refId={i.nodeId} />}</li>)}
+              {issues.map((i, k) => <li key={k} className={`text-xs ${i.kind === 'error' || i.kind === 'dangling' ? 'text-bad' : 'text-ink-2'}`}>{i.message}{i.kind === 'dangling' && i.nodeId && <FixMissing refId={i.nodeId} />}{i.kind === 'untyped' && i.nodeId && i.fixType && <FixType refId={i.nodeId} type={i.fixType} />}</li>)}
             </ul>
             <CreateAllMissing issues={issues} />
           </div>
@@ -456,6 +456,7 @@ function DeckPanel() {
                       </span>
                     </button>
                     {i.kind === 'dangling' && i.nodeId && <div className="pl-6 pr-2.5 pb-1.5 -mt-1"><FixMissing refId={i.nodeId} /></div>}
+                    {i.kind === 'untyped' && i.nodeId && i.fixType && <div className="pl-6 pr-2.5 pb-1.5 -mt-1"><FixType refId={i.nodeId} type={i.fixType} /></div>}
                   </li>
                 )
               })}
@@ -584,6 +585,19 @@ async function createMissing(refIds: string[], pick?: Target): Promise<{ created
     return { created: out.created.length, skipped: out.skipped }
   }
   return { created: 0, skipped: [] }
+}
+
+// write the type of the entity a reference already finds onto the reference (one undo step)
+function FixType({ refId, type }: { refId: string; type: string }) {
+  const update = useDeck(s => s.update)
+  return (
+    <span className="block mt-0.5">
+      <button className="inline-flex items-center gap-0.5 text-2xs font-medium text-cher hover:underline cursor-pointer"
+        onClick={() => update(refId, n => ({ ...n, attrs: { ...n.attrs, type } }))}>
+        <Check size={11} aria-hidden />Set type to {type}
+      </button>
+    </span>
+  )
 }
 
 function FixMissing({ refId }: { refId: string }) {

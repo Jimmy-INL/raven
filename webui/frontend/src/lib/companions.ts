@@ -89,12 +89,16 @@ export function shareText(s: Pick<CompanionSuggestion, 'share' | 'of'> & { roleS
 }
 
 // What a suggestion can be added as, the default first. A type seen with several subTypes comes back
-// with subType null (its share covers them all); RAVEN needs a subType for it (a ROM), so its subTypes,
-// most common first, replace the bare type.
+// with subType null (its share covers them all). When its subTypes cover most of its decks, RAVEN wants
+// one (a ROM): they replace the bare type, most common first. When they are rare (an ExternalModel is
+// almost always written without one), the bare type stays first and the subTypes follow.
 export function companionOptions(s: CompanionSuggestion): (CompanionKind & { share: number })[] {
   const self = { block: s.block, type: s.type, subType: s.subType, share: s.share }
   const subTypes = s.subType == null ? s.alternatives.filter(a => a.block === s.block && a.type === s.type && a.subType) : []
-  return subTypes.length ? [...subTypes, ...s.alternatives.filter(a => !subTypes.includes(a))] : [self, ...s.alternatives]
+  const others = s.alternatives.filter(a => !subTypes.includes(a))
+  const covered = subTypes.reduce((sum, a) => sum + a.share, 0)
+  if (!subTypes.length) return [self, ...s.alternatives]
+  return covered >= 0.5 * s.share ? [...subTypes, ...others] : [self, ...subTypes, ...others]
 }
 
 // one cache entry per anchor kind and set of entity kinds in the deck (names and wiring do not matter

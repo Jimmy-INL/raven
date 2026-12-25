@@ -3,14 +3,15 @@
 // own validator reported. Live issues need no server round trip; validator errors arrive on Validate.
 import type { DeckNode, NodeSpec, ValidationResult } from './types'
 import type { Entity, Ref } from './graph'
-import { portsFor } from './graph'
+import { findById, portsFor } from './graph'
 
 export interface Issue {
   entityId: string | null
   nodeId?: string
-  kind: 'missing' | 'port' | 'dangling' | 'error'
+  kind: 'missing' | 'port' | 'dangling' | 'untyped' | 'error'
   message: string
   field?: string
+  fixType?: string   // untyped: the type of the entity the reference already finds
 }
 
 // attributes RAVEN reads as given even when empty: a subType left empty, and the type of a Files reference
@@ -40,11 +41,22 @@ export function missingFields(node: DeckNode, spec: NodeSpec | undefined, trail 
   return out
 }
 
-export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | undefined, refs: Ref[]): Issue[] {
-  const issues: Issue[] = missingFields(node, spec).map(m => ({
-    entityId: entity.id, nodeId: m.nodeId, kind: 'missing' as const, field: m.field, message: `${m.field} is required`,
-  }))
+export function entityIssues(entity: Entity, node: DeckNode, spec: NodeSpec | undefined, refs: Ref[], entities: Entity[] = []): Issue[] {
   const mine = refs.filter(r => r.from === entity.id)
+  // a reference that finds its entity by name but does not say its type: RAVEN needs the type, and the
+  // entity it points at already has one, so offer that instead of a bare "type is required"
+  const untyped: Issue[] = []
+  for (const r of mine.filter(r => r.to)) {
+    const refNode = findById(node, r.id)
+    const target = entities.find(e => e.id === r.to)
+    if (!refNode || !target || refNode.attrs.class === 'Files' || (refNode.attrs.type ?? '').trim()) continue
+    untyped.push({ entityId: entity.id, nodeId: r.id, kind: 'untyped', field: `${r.role} / type`, fixType: target.type,
+      message: `${r.role} names "${r.targetName}" but not its type (${target.type})` })
+  }
+  const typedLater = new Set(untyped.map(u => u.nodeId))
+  const issues: Issue[] = [...missingFields(node, spec).filter(m => !(typedLater.has(m.nodeId) && /(^|\/ )type$/.test(m.field))).map(m => ({
+    entityId: entity.id, nodeId: m.nodeId, kind: 'missing' as const, field: m.field, message: `${m.field} is required`,
+  })), ...untyped]
   for (const p of portsFor(entity.block, entity.type, spec)) {
     if (p.required && !mine.some(r => r.role === p.role)) {
       issues.push({ entityId: entity.id, kind: 'port', field: p.role, message: `connect a ${p.role.toLowerCase()} (${p.accepts.join(' or ')})` })

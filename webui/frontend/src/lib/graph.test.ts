@@ -84,6 +84,22 @@ describe('deck graph', () => {
     expect(entityIssues(step, okNode, undefined, refsOf(deck)).some(i => i.kind === 'error')).toBe(false)
   })
 
+  it('a reference that finds its entity but names no type offers that entity\'s type', () => {
+    const d = parseXML('<Simulation><Samplers><MonteCarlo name="mc"/></Samplers><Steps><MultiRun name="s">' +
+      '<Sampler class="Samplers">mc</Sampler><Input class="Files" type="">in.txt</Input></MultiRun></Steps></Simulation>')
+    const ents = entitiesOf(d)
+    const step = ents.find(e => e.name === 's')!
+    const node = d.children.find(c => c.tag === 'Steps')!.children[0]
+    const spec = { name: 'MultiRun', description: '', contentType: { type: null, xmlType: null, enum: null }, strict: true, ordered: false,
+      attributes: [], children: [{ name: 'Sampler', description: '', contentType: { type: 'string', xmlType: 'xsd:string', enum: null }, strict: true, ordered: false,
+        attributes: [{ name: 'class', required: true, default: null, description: '', type: 'string', xmlType: 'xsd:string', enum: null },
+          { name: 'type', required: true, default: null, description: '', type: 'string', xmlType: 'xsd:string', enum: null }], children: [], minOccurs: 0, maxOccurs: 1 }] }
+    const issues = entityIssues(step, node, spec, refsOf(d, ents), ents)
+    expect(issues.filter(i => i.kind === 'untyped')).toEqual([expect.objectContaining({ fixType: 'MonteCarlo', field: 'Sampler / type' })])
+    // the bare "type is required" for that reference is replaced, not shown twice
+    expect(issues.some(i => i.kind === 'missing' && i.field === 'Sampler / type')).toBe(false)
+  })
+
   it('removing a step drops it from the Sequence', () => {
     expect(sequenceOf(removeEntity(deck, byName('sample')))).toEqual(['writeHistories'])
   })

@@ -180,12 +180,17 @@ describe('adding companions to a deck', () => {
 
 describe('type-level suggestions', () => {
   const rom = sug({ block: 'Models', type: 'ROM', subType: null, share: 0.474, decks: 198, port: 'Model',
-    alternatives: [{ block: 'Models', type: 'ROM', subType: 'MSR', share: 0.062, decks: 26 },
-      { block: 'Models', type: 'ROM', subType: 'ARMA', share: 0.048, decks: 20 },
+    alternatives: [{ block: 'Models', type: 'ROM', subType: 'MSR', share: 0.17, decks: 71 },
+      { block: 'Models', type: 'ROM', subType: 'ARMA', share: 0.14, decks: 58 },
       { block: 'Models', type: 'ExternalModel', subType: null, share: 0.72, decks: 301 }] })
-  it('offers the subTypes of a type seen with several, most common first, never the bare type', () => {
+  it('offers the subTypes first when they cover most of its decks (a ROM)', () => {
     const opts = companionOptions(rom)
     expect(opts.map(o => o.subType ?? o.type)).toEqual(['MSR', 'ARMA', 'ExternalModel'])
+  })
+  it('keeps the bare type first when its subTypes are rare (an ExternalModel, not a pickledModel)', () => {
+    const ext = sug({ block: 'Models', type: 'ExternalModel', subType: null, share: 1, decks: 720, of: 720, port: 'Model',
+      alternatives: [{ block: 'Models', type: 'ExternalModel', subType: 'pickledModel', share: 0.003, decks: 2 }] })
+    expect(companionOptions(ext).map(o => o.subType ?? o.type)).toEqual(['ExternalModel', 'pickledModel'])
   })
   it('keeps the suggestion itself first when it names one subType or none is needed', () => {
     expect(companionOptions(uniform)[0].type).toBe('Uniform')

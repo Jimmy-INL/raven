@@ -31,7 +31,7 @@ export function useGraph(): Graph {
       nodes.set(e.id, node)
       const key = specKey(e.block, e.type, e.subType)
       if (!(key in specs)) queueMicrotask(() => load(e.block, e.type, e.subType))
-      issues.push(...entityIssues(e, node, specs[key] ?? undefined, refs))
+      issues.push(...entityIssues(e, node, specs[key] ?? undefined, refs, entities))
     }
     issues.push(...validatorIssues(validation, entities))
     const per = new Map<string, Issue[]>()
